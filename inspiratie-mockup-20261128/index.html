@@ -29,6 +29,9 @@ h1{font-size:24px;margin:4px 0 2px}
 .kop h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;margin:0;color:var(--zacht)}
 .kop .telling{font-size:12px;color:var(--zacht)}
 .kop .geheel{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+/* B (Richard OW-119465): '… als geheel' kleiner en rustiger, maar zichtbaar */
+.kop .geheel .k{font-size:11.5px;padding:2px 8px;border-color:transparent;background:none;color:var(--zacht)}
+.kop .geheel .k:hover,.kop .geheel .k:focus-visible{border-color:var(--lijn);color:var(--inkt)}
 .dicht .inhoud{display:none}
 .sectie{padding:2px 12px 6px;font-size:12px;font-weight:700;color:var(--zacht);text-transform:uppercase;letter-spacing:.05em;border-top:1px solid var(--lijn);padding-top:10px}
 .rij{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:10px 12px;border-top:1px solid var(--lijn)}
@@ -43,7 +46,8 @@ h1{font-size:24px;margin:4px 0 2px}
 .k:hover{border-color:var(--accent)}
 .k[aria-pressed=true]{background:var(--accent-zacht);border-color:var(--accent)}
 .menu{position:relative}
-.menu ul{position:absolute;right:0;top:110%;background:var(--vlak);border:1px solid var(--lijn);border-radius:8px;list-style:none;margin:0;padding:4px;z-index:9;min-width:210px;box-shadow:0 6px 20px #0002}
+/* OW-119501: het menu hangt vast aan het venster (niet aan de groepskaart met overflow:hidden), dus nooit afgekapt; zie plaatsMenu() */
+.menu ul{position:fixed;background:var(--vlak);border:1px solid var(--lijn);border-radius:8px;list-style:none;margin:0;padding:4px;z-index:9;min-width:210px;box-shadow:0 6px 20px #0002}
 .menu li button{width:100%;text-align:left;border:0;background:none;padding:8px;font:inherit;font-size:13px;cursor:pointer;color:var(--inkt)}
 .menu li button:hover{background:var(--accent-zacht)}
 .melding{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--inkt);color:var(--vlak);padding:8px 14px;border-radius:8px;font-size:13px;display:none;gap:10px;align-items:center}
@@ -82,6 +86,30 @@ h1{font-size:24px;margin:4px 0 2px}
 </div>
 <div class="melding" id="melding" role="status"><span id="meldtekst"></span><button id="ongedaan" type="button">Ongedaan</button></div>
 <script>
+// A (Richard OW-119465): per item een eigen zin waarom het bij de lezing past; in de echte bouw via de bewaakte client,
+// fail-closed (geen namen, geen verzonnen claims), anders terug op het label. Hier: voorbeeldzinnen.
+const WAAROM = {
+ "SAP schrapt naar verwachting meer dan 10.000 banen bij AI-reorganisatie": "Een groot softwarebedrijf herschikt zijn organisatie rond AI: concreet voorbeeld van hoe de organisatie van de toekomst eruitziet.",
+ "AI verschuift van pilots naar het organogram": "Laat zien dat AI niet meer een proef is maar een plek krijgt in de structuur van de organisatie.",
+ "Van 70 naar 450 agent-gebruikers: elke afdeling een directeur als AI-sponsor": "Een case van opschalen per afdeling, met eigenaarschap bij de top: precies de vraag hoe je je organisatie inricht.",
+ "Engineers worden bij een AI-lab anders gepromoveerd door AI": "Promotie en loopbaan veranderen mee: de organisatie van de toekomst raakt ook HR en beoordeling.",
+ "AI-gebruik bij Nederlandse bedrijven ruim verdubbeld, sterkste groei in het mkb": "Een Nederlands cijfer dat laat zien hoe snel organisaties hier AI in hun werk opnemen.",
+ "Hoe AI werk in India herindeelt: een takenkader voor aanvulling, verdringing en nieuw werk": "Een kader om per taak te bepalen wat AI aanvult of vervangt: bruikbaar om werk in een organisatie opnieuw te ordenen.",
+ "Het abonnement van 20 dollar is niet het dure deel; het herstelwerk wel": "Tegengeluid: de echte kosten zitten in herstelwerk, niet in de licentie; nuchter voor wie de organisatie ombouwt.",
+ "Google dwingt AI-agents vanaf 1 februari 2027 via MCP-servers voor Workspace": "Een harde datum die IT- en werkafspraken raakt: transformatie wordt hier opgelegd door een leverancier.",
+ "Mkb-bedrijven maken inhaalslag met AI": "De transformatie is niet alleen iets van grote bedrijven; het mkb haalt in.",
+ "Hoe een sales-softwarebedrijf commerciële AI-agents bouwt": "Een case uit de praktijk: hoe een commerciële afdeling concreet met agents gaat werken.",
+ "Studenten TU Delft zetten AI in tegen de woningnood": "Een Nederlands voorbeeld van AI voor een maatschappelijk vraagstuk, buiten het bedrijfsleven.",
+ "CBS: bedrijven gebruiken veel meer AI dan vorig jaar": "Het tempo van de transformatie in één cijfer, van een officiële bron.",
+ "Waarom AI-championprogramma's vastlopen: agents bouwen blijft bijzaak": "Waarom interne AI-programma's stranden: herkenbaar voor iedereen die een transformatie trekt.",
+ "De AI-leider ziet de waarde, iemand anders heeft het budget": "Tegengeluid: transformatie loopt vast op wie beslist over geld, niet op de techniek.",
+ "Niet het aantal agents telt, maar hoeveel menselijke aandacht elk besluit kost": "Verschuift de leiderschapsvraag van meer AI naar waar menselijke aandacht en oordeel nodig blijven.",
+ "AI schrijft het statusrapport; de middenmanager neemt nog steeds het besluit": "Wat blijft de rol van de leidinggevende als AI het rapporteren overneemt: de kern van leiderschap in het AI-tijdperk.",
+ "Vier gewoonten van leiders die goed met technologie omgaan": "Concrete gewoonten van leiders die technologie goed inzetten: direct bruikbaar in een lezing over leiderschap.",
+ "Leiders die AI pushen, geven werknemers het gevoel bekeken te worden": "Laat de keerzijde van AI-leiderschap zien: hoe medewerkers druk en controle ervaren.",
+ "Wanneer AI niet moet beslissen: genoeg bewijs en stabiele besluiten bij geautomatiseerde sollicitaties": "Onderzoek naar de grens van wat je aan AI overlaat: een leiderschapsvraag over verantwoordelijkheid.",
+ "Controle verslechtert onder druk: automation bias bij veel agents": "Tegengeluid: onder druk vertrouwen mensen te snel op AI; een waarschuwing voor leiders."
+};
 const LEZING = {org: "De organisatie van de toekomst", lead: "Leiderschap in het AI-tijdperk", rev: "AI-revolutie"};
 // Kernthema's: echte kandidaten van nacht 27→28-11 (themaronde, na het openen) en verse X-posts van 28-11; titels NL, zonder namen.
 const KERN = {
@@ -160,6 +188,17 @@ function melding(tekst, ongedaan) {
   laatste = ongedaan; clearTimeout(m._t); m._t = setTimeout(() => { m.style.display = "none"; laatste = null; }, 6000);
 }
 document.getElementById("ongedaan").onclick = () => { if (laatste) laatste(); document.getElementById("melding").style.display = "none"; };
+// OW-119501: menu onder de knop, of erboven als daar meer ruimte is; altijd binnen het venster (8 px marge)
+function plaatsMenu(knop, ul) {
+  const k = knop.getBoundingClientRect(), m = ul.getBoundingClientRect(), vh = innerHeight, vw = innerWidth;
+  const onder = vh - k.bottom, boven = k.top, naarBoven = onder < m.height + 8 && boven > onder;
+  ul.style.top = Math.max(8, naarBoven ? k.top - m.height - 4 : Math.min(k.bottom + 4, vh - m.height - 8)) + "px";
+  ul.style.left = Math.max(8, Math.min(k.right - m.width, vw - m.width - 8)) + "px";
+}
+// bij scrollen of draaien schuift het open menu mee met zijn knop; het sluit pas als de knop uit beeld is
+const volgMenus = () => document.querySelectorAll(".menu ul").forEach((u) => { const k = u.previousElementSibling, r = k.getBoundingClientRect();
+  if (r.bottom < 0 || r.top > innerHeight) { k.setAttribute("aria-expanded", "false"); u.remove(); } else plaatsMenu(k, u); });
+addEventListener("scroll", volgMenus, true); addEventListener("resize", volgMenus);
 function bronnen(b) { const zicht = b.slice(0, 3).join(" · "); return b.length > 3 ? `${zicht} · +${b.length - 3} meer` : zicht; }
 function rij(it, lezing) {
   const r = el("div", "rij"); r.dataset.item = it.t;
@@ -167,7 +206,7 @@ function rij(it, lezing) {
   if (it.x) t.append(el("span", "x", "X")); t.append(it.t); links.append(t);
   links.append(el("div", "meta", [bronnen(it.b), it.d, it.s, it.c ? "cijfer: " + it.c : null].filter(Boolean).join(" · ")));
   if (it.v) links.append(el("div", "vert", "voorbeeldvertaling van: " + it.v));
-  if (lezing) links.append(el("div", "haakje", "→ haakje voor lezing: " + LEZING[lezing]));
+  if (lezing) links.append(el("div", "haakje", WAAROM[it.t] ? "→ " + WAAROM[it.t] : "→ haakje voor lezing: " + LEZING[lezing]));
   const k = el("div", "knoppen");
   const onderzoek = el("button", "k", "Onderzoek dit"); onderzoek.type = "button"; onderzoek.dataset.knop = "onderzoek";
   onderzoek.onclick = () => melding(`Onderzoek gestart: “${it.t.slice(0, 50)}…” (mockup)`, null);
@@ -178,7 +217,7 @@ function rij(it, lezing) {
     const ul = el("ul"); ul.setAttribute("role", "menu");
     for (const m of ["Social / snippet", "Video / animatie"]) { const li = el("li"); const b = el("button", null, m); b.type = "button"; b.setAttribute("role", "menuitem");
       b.onclick = () => { ul.remove(); mk.setAttribute("aria-expanded", "false"); melding(`${m}: concept gemaakt (mockup)`, null); }; li.append(b); ul.append(li); }
-    mw.append(ul); mk.setAttribute("aria-expanded", "true"); };
+    mw.append(ul); plaatsMenu(mk, ul); mk.setAttribute("aria-expanded", "true"); };
   mw.append(mk);
   const ster = el("button", "k", "★ Ster"); ster.type = "button"; ster.dataset.knop = "ster"; ster.setAttribute("aria-pressed", "false");
   ster.onclick = () => { const aan = ster.getAttribute("aria-pressed") !== "true"; ster.setAttribute("aria-pressed", String(aan));
