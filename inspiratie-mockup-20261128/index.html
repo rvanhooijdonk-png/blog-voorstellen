@@ -45,11 +45,20 @@ h1{font-size:24px;margin:4px 0 2px}
 .k{border:1px solid var(--lijn);background:var(--vlak);color:var(--inkt);border-radius:8px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
 .k:hover{border-color:var(--accent)}
 .k[aria-pressed=true]{background:var(--accent-zacht);border-color:var(--accent)}
-.menu{position:relative}
-/* OW-119501: het menu hangt vast aan het venster (niet aan de groepskaart met overflow:hidden), dus nooit afgekapt; zie plaatsMenu() */
-.menu ul{position:fixed;background:var(--vlak);border:1px solid var(--lijn);border-radius:8px;list-style:none;margin:0;padding:4px;z-index:9;min-width:210px;box-shadow:0 6px 20px #0002}
-.menu li button{width:100%;text-align:left;border:0;background:none;padding:8px;font:inherit;font-size:13px;cursor:pointer;color:var(--inkt)}
-.menu li button:hover{background:var(--accent-zacht)}
+/* OW-119631: Kies vormen = één rij chips onder de kaart (scrolt naar rechts), dan een bevestigingsregel */
+.vormen{grid-column:1/-1;min-width:0;border-top:1px dashed var(--lijn);padding-top:8px;margin-top:2px}
+.vormen[hidden]{display:none}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}
+.chip{flex:none;border:1px solid var(--lijn);background:var(--vlak);color:var(--inkt);border-radius:99px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--accent-zacht);border-color:var(--accent);font-weight:600}
+.chip[aria-pressed=true]::before{content:"✓ "}
+.chip.nogniet{color:var(--zacht)}
+.chip .tag{font-size:10.5px;margin-left:6px;color:var(--zacht);border:1px solid var(--lijn);border-radius:4px;padding:0 4px}
+.bevestig{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;margin:2px 0 6px}
+.bevestig .k.hoofd{background:var(--accent);border-color:var(--accent);color:#fff}
+.bevestig .k:disabled{opacity:.45;cursor:not-allowed}
+.ook{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px}
+.k.klein{font-size:12px;padding:3px 8px}
 .melding{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--inkt);color:var(--vlak);padding:8px 14px;border-radius:8px;font-size:13px;display:none;gap:10px;align-items:center}
 .melding button{background:none;border:1px solid var(--vlak);color:var(--vlak);border-radius:6px;padding:2px 8px;cursor:pointer}
 .aantallen{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:0 0 12px}
@@ -59,7 +68,7 @@ h1{font-size:24px;margin:4px 0 2px}
 .haakrij[hidden]{display:none}
 .haakrij span{flex:none;background:var(--vlak);border:1px solid var(--lijn);border-radius:99px;padding:5px 10px;font-size:13px}
 .optie{font-size:13px;margin:0 0 10px}
-@media (max-width:720px){.rij{grid-template-columns:1fr}.knoppen{flex-wrap:nowrap;gap:4px}.knoppen .k{padding:5px 7px;font-size:12px}.kop .geheel{margin-left:0;width:100%}.kop .geheel .k{padding:3px 7px;font-size:12px}}
+@media (max-width:720px){.rij{grid-template-columns:minmax(0,1fr)}.knoppen{flex-wrap:nowrap;gap:4px}.knoppen .k{padding:5px 7px;font-size:12px}.kop .geheel{margin-left:0;width:100%}.kop .geheel .k{padding:3px 7px;font-size:12px}}
 .k:focus-visible,.pijl:focus-visible,.tabs button:focus-visible,.hfd button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 </style>
 </head>
@@ -68,7 +77,7 @@ h1{font-size:24px;margin:4px 0 2px}
   <h1>Nieuw onderwerp</h1>
   <div class="noot">Mockup op echte data van 28-11 (studio2, alleen lezend). Geen persoonsnamen; Engelse koppen met een voorbeeldvertaling.</div>
   <details class="mockbalk"><summary><b>Mockup, niet live</b> — uitleg en opties</summary>
-  <p>Alle knoppen werken hier alleen in deze pagina: niets wordt opgeslagen of verstuurd. Knoppen per item: Onderzoek dit · Maak hiervan ▾ · ★ Ster · Later · Weg. De Kalender staat hier niet meer; als optie een smalle rij "Haakjes voor content".</p>
+  <p>Alle knoppen werken hier alleen in deze pagina: niets wordt opgeslagen of verstuurd. Knoppen per item: Onderzoek dit · Kies vormen · ★ Ster · Later · Weg. "Kies vormen" opent onder de kaart één rij met de 12 vormen; je kiest er een of meer, ziet daarna "Je maakt hiervan: …" en pas na Bevestig gaat elke vorm als eigen item naar de Rij (vormen die het board nog niet maakt, wachten daar). Rij, Dossier en Uitwerken zonder vorm blijven eronder. Het board begint altijd met de tekst en jouw akkoord, daarna de vorm. De Kalender staat hier niet meer; als optie een smalle rij "Haakjes voor content".</p>
   <div class="optie"><label><input type="checkbox" id="haakoptie"> Optie: toon de rij "Haakjes voor content" (alleen datums waar een artikel op kan aanhaken)</label></div></details>
   <div id="haakjes" class="haakrij" hidden>
     <span>01-02-2027 · Google verplicht MCP-servers voor AI-agents in Workspace</span>
@@ -188,17 +197,23 @@ function melding(tekst, ongedaan) {
   laatste = ongedaan; clearTimeout(m._t); m._t = setTimeout(() => { m.style.display = "none"; laatste = null; }, 6000);
 }
 document.getElementById("ongedaan").onclick = () => { if (laatste) laatste(); document.getElementById("melding").style.display = "none"; };
-// OW-119501: menu onder de knop, of erboven als daar meer ruimte is; altijd binnen het venster (8 px marge)
-function plaatsMenu(knop, ul) {
-  const k = knop.getBoundingClientRect(), m = ul.getBoundingClientRect(), vh = innerHeight, vw = innerWidth;
-  const onder = vh - k.bottom, boven = k.top, naarBoven = onder < m.height + 8 && boven > onder;
-  ul.style.top = Math.max(8, naarBoven ? k.top - m.height - 4 : Math.min(k.bottom + 4, vh - m.height - 8)) + "px";
-  ul.style.left = Math.max(8, Math.min(k.right - m.width, vw - m.width - 8)) + "px";
-}
-// bij scrollen of draaien schuift het open menu mee met zijn knop; het sluit pas als de knop uit beeld is
-const volgMenus = () => document.querySelectorAll(".menu ul").forEach((u) => { const k = u.previousElementSibling, r = k.getBoundingClientRect();
-  if (r.bottom < 0 || r.top > innerHeight) { k.setAttribute("aria-expanded", "false"); u.remove(); } else plaatsMenu(k, u); });
-addEventListener("scroll", volgMenus, true); addEventListener("resize", volgMenus);
+// OW-119619/OW-119631: de 12 vormen. In de bouw komt deze lijst uit één bron: de productielijnen van het board (LIJNEN in
+// keten/publishing/api.py, via /api/publishing/productie) en het kanaalregister (config/kanaalregister.v1.json). kan = het board maakt
+// deze vorm nu; de rest staat erbij met "nog niet" en wacht in de Rij. Volgorde van het board: eerst de tekst en jouw akkoord, dan de vorm.
+const MEDIA = [
+  ["Longread NL+EN", "outline → jouw akkoord → NL → EN → concept in WordPress", true],
+  ["Nieuwsbrief", "blokje in de weekeditie → concept in Beehiiv", true],
+  ["LinkedIn-post / snippet", "korte post: licht onderzoek, of kopieertekst na jouw akkoord op de longread", true],
+  ["Video / animatie", "kernfeiten en 3-5 cijfers → een script", true],
+  ["Keynote / slides", "via Verzamelbakken → Keynote", true],
+  ["LinkedIn-carrousel", "kanaalregister staat klaar, de lijn nog niet (na V1)", false],
+  ["Korte video", "wacht op upload-fix en formatregister (na V1)", false],
+  ["Podcast / audio", "audioversie na V1; podcast voorlopig niet (jouw besluit)", false],
+  ["Infographic", "nog geen lijn op het board", false],
+  ["Statistiek / grafiek", "nog geen lijn op het board", false],
+  ["Quotekaart", "nog geen lijn op het board", false],
+  ["E-book", "nog geen lijn op het board", false]
+];
 function bronnen(b) { const zicht = b.slice(0, 3).join(" · "); return b.length > 3 ? `${zicht} · +${b.length - 3} meer` : zicht; }
 function rij(it, lezing) {
   const r = el("div", "rij"); r.dataset.item = it.t;
@@ -210,14 +225,34 @@ function rij(it, lezing) {
   const k = el("div", "knoppen");
   const onderzoek = el("button", "k", "Onderzoek dit"); onderzoek.type = "button"; onderzoek.dataset.knop = "onderzoek";
   onderzoek.onclick = () => melding(`Onderzoek gestart: “${it.t.slice(0, 50)}…” (mockup)`, null);
-  const mw = el("div", "menu"); const mk = el("button", "k", "Maak hiervan ▾"); mk.type = "button"; mk.dataset.knop = "maak";
-  mk.setAttribute("aria-haspopup", "menu"); mk.setAttribute("aria-expanded", "false");
-  mk.onclick = (e) => { e.stopPropagation(); const open = mw.querySelector("ul"); document.querySelectorAll(".menu ul").forEach((u) => u.remove());
-    if (open) { mk.setAttribute("aria-expanded", "false"); return; }
-    const ul = el("ul"); ul.setAttribute("role", "menu");
-    for (const m of ["Social / snippet", "Video / animatie"]) { const li = el("li"); const b = el("button", null, m); b.type = "button"; b.setAttribute("role", "menuitem");
-      b.onclick = () => { ul.remove(); mk.setAttribute("aria-expanded", "false"); melding(`${m}: concept gemaakt (mockup)`, null); }; li.append(b); ul.append(li); }
-    mw.append(ul); plaatsMenu(mk, ul); mk.setAttribute("aria-expanded", "true"); };
+  // OW-119631: "Kies vormen" opent onder de kaart één rij chips (meerdere kiezen), dan een bevestigingsregel, pas na Bevestig verwerken
+  const mw = el("div"); const mk = el("button", "k", "Kies vormen"); mk.type = "button"; mk.dataset.knop = "vormen"; mk.setAttribute("aria-expanded", "false");
+  const paneel = el("div", "vormen"); paneel.hidden = true; paneel.id = "vormen-" + Math.random().toString(36).slice(2, 8); mk.setAttribute("aria-controls", paneel.id);
+  const gekozen = new Set();
+  const chips = el("div", "chips"); chips.setAttribute("role", "group"); chips.setAttribute("aria-label", "Vormen, meerdere mogelijk");
+  const regel = el("div", "bevestig"); regel.setAttribute("role", "status");
+  const tekenRegel = () => { regel.innerHTML = "";
+    const namen = MEDIA.filter(([n]) => gekozen.has(n)), wacht = namen.filter(([, , kan]) => !kan).map(([n]) => n);
+    if (!namen.length) regel.append(el("span", "noot", "Kies één of meer vormen."));
+    else regel.append(el("span", null, `Je maakt hiervan: ${namen.map(([n]) => n).join(", ")} (${namen.length})`));
+    if (wacht.length) regel.append(el("span", "noot", ` · ${wacht.join(", ")}: maakt het board nog niet, wacht in de Rij`));
+    // TOEZICHT 28-11: zonder keuze is Bevestig onklikbaar (disabled); de klik zelf controleert het ook nog
+    const ok = el("button", "k hoofd", "Bevestig"); ok.type = "button"; ok.dataset.knop = "bevestig"; ok.disabled = !namen.length;
+    ok.onclick = () => { const n = gekozen.size; if (!n) return; gekozen.clear(); chips.querySelectorAll("button").forEach((c) => c.setAttribute("aria-pressed", "false"));
+      tekenRegel(); paneel.hidden = true; mk.setAttribute("aria-expanded", "false"); melding(`${n} ${n === 1 ? "item" : "items"} naar de Rij, eerst de tekst (mockup)`, null); };
+    const wijzig = el("button", "k", "Wijzig"); wijzig.type = "button"; wijzig.dataset.knop = "wijzig"; wijzig.disabled = !namen.length;
+    wijzig.onclick = () => { chips.querySelector("button").focus(); chips.scrollLeft = 0; };
+    regel.append(ok, wijzig); };
+  for (const [naam, noot, kan] of MEDIA) {
+    const c = el("button", "chip" + (kan ? "" : " nogniet")); c.type = "button"; c.dataset.vorm = naam; c.setAttribute("aria-pressed", "false"); c.title = noot;
+    c.append(naam); if (!kan) c.append(el("span", "tag", "nog niet"));
+    c.onclick = () => { const aan = !gekozen.has(naam); aan ? gekozen.add(naam) : gekozen.delete(naam); c.setAttribute("aria-pressed", String(aan)); tekenRegel(); };
+    chips.append(c); }
+  const ook = el("div", "ook"); ook.append(el("span", "noot", "Of zonder vorm: "));
+  for (const [m, w] of [["Rij", "rij"], ["Dossier", "dossier"], ["Uitwerken", "uitwerken"]]) { const b = el("button", "k klein", m); b.type = "button"; b.dataset.knop = w;
+    b.onclick = () => { paneel.hidden = true; mk.setAttribute("aria-expanded", "false"); melding(`${m}: gedaan (mockup)`, null); }; ook.append(b); }
+  paneel.append(chips, regel, ook); tekenRegel();
+  mk.onclick = () => { paneel.hidden = !paneel.hidden; mk.setAttribute("aria-expanded", String(!paneel.hidden)); };
   mw.append(mk);
   const ster = el("button", "k", "★ Ster"); ster.type = "button"; ster.dataset.knop = "ster"; ster.setAttribute("aria-pressed", "false");
   ster.onclick = () => { const aan = ster.getAttribute("aria-pressed") !== "true"; ster.setAttribute("aria-pressed", String(aan));
@@ -226,7 +261,7 @@ function rij(it, lezing) {
   later.onclick = () => { r.classList.add("weg"); melding("Naar Later", () => r.classList.remove("weg")); };
   const weg = el("button", "k", "Weg"); weg.type = "button"; weg.dataset.knop = "weg";
   weg.onclick = () => { r.classList.add("weg"); melding("Weg", () => r.classList.remove("weg")); };
-  k.append(onderzoek, mw, ster, later, weg); r.append(links, k); return r;
+  k.append(onderzoek, mw, ster, later, weg); r.append(links, k, paneel); return r;
 }
 function groep(titel, tel, vul, open = true) {
   const g = el("section", "groep" + (open ? "" : " dicht")); const kop = el("div", "kop");
@@ -264,7 +299,6 @@ document.querySelectorAll(".hfd button").forEach((b) => b.onclick = () => {
   document.querySelectorAll(".hfd button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
   for (const id of ["kern", "actueel", "verdieping"]) document.getElementById("hfd-" + id).hidden = id !== b.dataset.hfd; });
 document.getElementById("haakoptie").onchange = (e) => { document.getElementById("haakjes").hidden = !e.target.checked; };
-document.addEventListener("click", (e) => { if (!e.target.closest(".menu")) document.querySelectorAll(".menu ul").forEach((u) => u.remove()); });
 </script>
 </body>
 </html>
