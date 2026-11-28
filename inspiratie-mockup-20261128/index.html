@@ -46,7 +46,8 @@ h1{font-size:24px;margin:4px 0 2px}
 .k:hover{border-color:var(--accent)}
 .k[aria-pressed=true]{background:var(--accent-zacht);border-color:var(--accent)}
 .menu{position:relative}
-.menu ul{position:absolute;right:0;top:110%;background:var(--vlak);border:1px solid var(--lijn);border-radius:8px;list-style:none;margin:0;padding:4px;z-index:9;min-width:210px;box-shadow:0 6px 20px #0002}
+/* OW-119501: het menu hangt vast aan het venster (niet aan de groepskaart met overflow:hidden), dus nooit afgekapt; zie plaatsMenu() */
+.menu ul{position:fixed;background:var(--vlak);border:1px solid var(--lijn);border-radius:8px;list-style:none;margin:0;padding:4px;z-index:9;min-width:210px;box-shadow:0 6px 20px #0002}
 .menu li button{width:100%;text-align:left;border:0;background:none;padding:8px;font:inherit;font-size:13px;cursor:pointer;color:var(--inkt)}
 .menu li button:hover{background:var(--accent-zacht)}
 .melding{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--inkt);color:var(--vlak);padding:8px 14px;border-radius:8px;font-size:13px;display:none;gap:10px;align-items:center}
@@ -187,6 +188,17 @@ function melding(tekst, ongedaan) {
   laatste = ongedaan; clearTimeout(m._t); m._t = setTimeout(() => { m.style.display = "none"; laatste = null; }, 6000);
 }
 document.getElementById("ongedaan").onclick = () => { if (laatste) laatste(); document.getElementById("melding").style.display = "none"; };
+// OW-119501: menu onder de knop, of erboven als daar meer ruimte is; altijd binnen het venster (8 px marge)
+function plaatsMenu(knop, ul) {
+  const k = knop.getBoundingClientRect(), m = ul.getBoundingClientRect(), vh = innerHeight, vw = innerWidth;
+  const onder = vh - k.bottom, boven = k.top, naarBoven = onder < m.height + 8 && boven > onder;
+  ul.style.top = Math.max(8, naarBoven ? k.top - m.height - 4 : Math.min(k.bottom + 4, vh - m.height - 8)) + "px";
+  ul.style.left = Math.max(8, Math.min(k.right - m.width, vw - m.width - 8)) + "px";
+}
+// bij scrollen of draaien schuift het open menu mee met zijn knop; het sluit pas als de knop uit beeld is
+const volgMenus = () => document.querySelectorAll(".menu ul").forEach((u) => { const k = u.previousElementSibling, r = k.getBoundingClientRect();
+  if (r.bottom < 0 || r.top > innerHeight) { k.setAttribute("aria-expanded", "false"); u.remove(); } else plaatsMenu(k, u); });
+addEventListener("scroll", volgMenus, true); addEventListener("resize", volgMenus);
 function bronnen(b) { const zicht = b.slice(0, 3).join(" · "); return b.length > 3 ? `${zicht} · +${b.length - 3} meer` : zicht; }
 function rij(it, lezing) {
   const r = el("div", "rij"); r.dataset.item = it.t;
@@ -205,7 +217,7 @@ function rij(it, lezing) {
     const ul = el("ul"); ul.setAttribute("role", "menu");
     for (const m of ["Social / snippet", "Video / animatie"]) { const li = el("li"); const b = el("button", null, m); b.type = "button"; b.setAttribute("role", "menuitem");
       b.onclick = () => { ul.remove(); mk.setAttribute("aria-expanded", "false"); melding(`${m}: concept gemaakt (mockup)`, null); }; li.append(b); ul.append(li); }
-    mw.append(ul); mk.setAttribute("aria-expanded", "true"); };
+    mw.append(ul); plaatsMenu(mk, ul); mk.setAttribute("aria-expanded", "true"); };
   mw.append(mk);
   const ster = el("button", "k", "★ Ster"); ster.type = "button"; ster.dataset.knop = "ster"; ster.setAttribute("aria-pressed", "false");
   ster.onclick = () => { const aan = ster.getAttribute("aria-pressed") !== "true"; ster.setAttribute("aria-pressed", String(aan));
