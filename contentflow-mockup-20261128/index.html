@@ -217,7 +217,6 @@ const VERDIEPING = [
 
 const ONDERZOEK_URL = "https://rvanhooijdonk-png.github.io/blog-voorstellen/ai-trends-2027/";
 const ARTIKEL_URL = "https://rvanhooijdonk-png.github.io/blog-voorstellen/ai-trends-2027/artikel/";
-const WERKPLEK_URL = "http://127.0.0.1:8812/module-werkplek-v2.html";
 // De 12 vormen in 4 groepen (Richard OW-119713). kan = het board maakt hem nu (LIJNEN in keten/publishing/api.py); de rest is niet kiesbaar.
 const VORMEN = [
   ["Schrijven", [["Longread NL+EN", true], ["Nieuwsbrief", true, "alleen met een artikel erbij"], ["E-book", false]]],
@@ -455,7 +454,8 @@ function bordKaart(d) {
     ac.append(klaar); }
   if (d.stap === 4) {
     const a = el("a", null, "Open de artikelpagina"); a.href = ARTIKEL_URL; a.target = "_blank"; a.rel = "noopener"; a.dataset.knop = "open-artikel";
-    const w = el("a", null, "werkplek (lokaal)"); w.href = WERKPLEK_URL; w.target = "_blank"; w.rel = "noopener"; w.dataset.knop = "open-werkplek";
+    // geen lokaal adres op een openbare pagina (TOEZICHT 28-11): in de bouw komt de werkpleklink uit de serverconfig
+    const w = el("span", "noot", "Werkplek (alleen op de Mac)"); w.dataset.knop = "open-werkplek";
     const r = el("div", "extra"); r.append(a, document.createTextNode(" · "), w); b.append(r);
     if (d.extra && d.extra.length) { const ex = el("div", "extra"); ex.append(el("span", "noot", "Na het onderzoek voorgesteld: "));
       for (const naam of d.extra) { const p = knop("+ " + naam, "klein", "extra-vorm"); p.dataset.vorm = naam; p.onclick = () => { d.vormen.push(naam); d.extra = d.extra.filter((x) => x !== naam); alles(); melding(`${naam} toegevoegd`, () => { d.vormen = d.vormen.filter((x) => x !== naam); d.extra.push(naam); alles(); }); }; ex.append(p); }
