@@ -67,6 +67,8 @@ h2{font-size:17px;margin:18px 0 8px}
 .chip .tag{font-size:10.5px;margin-left:6px;color:var(--zacht)}
 .instr{display:grid;gap:6px;margin:8px 0}
 .instr label{font-size:12.5px;color:var(--zacht)}
+.instr.globaal{margin:6px 0 10px}
+.instr.globaal label{font-weight:600;color:var(--inkt)}
 .instr textarea{width:100%;min-height:34px;border:1px solid var(--lijn);border-radius:8px;padding:6px 8px;font:inherit;font-size:13px;background:var(--bg);color:var(--inkt);resize:vertical}
 .acties{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
 .bord{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
@@ -112,12 +114,10 @@ th{background:var(--accent-zacht)}
     <button role="tab" data-scherm="kiezen" aria-selected="true">1 Kiezen</button>
     <button role="tab" data-scherm="uitvoering" aria-selected="false">2 Uitvoering kiezen<span class="tel" id="tel-uitvoering" hidden></span></button>
     <button role="tab" data-scherm="bord" aria-selected="false">Bord: alle dossiers</button>
-    <button role="tab" data-scherm="kaart" aria-selected="false">Knoppenkaart</button>
   </nav>
   <section id="s-kiezen"></section>
   <section id="s-uitvoering" hidden></section>
   <section id="s-bord" hidden></section>
-  <section id="s-kaart" hidden></section>
 </div>
 <div class="melding" id="melding" role="status"><span id="meldtekst"></span><button id="ongedaan" type="button">Ongedaan</button></div>
 <script>
@@ -379,6 +379,13 @@ function dossierUitvoering(d) {
   const v = el("article", "dos"); v.dataset.dossier = d.id;
   v.append(el("h3", null, d.onderwerp), el("div", "noot", "Herkomst: " + d.herkomst));
   v.append(el("p", "verk", "Korte verkenning: " + d.waarom));
+  // Richard OW-119790: één instructie voor het onderzoek, voor alle vormen. In de bouw = het bestaande veld 'richting'
+  // (productie/fabriek/vrije_opdracht.py schoon_richting, MAX_RICHTING 500; onderzoek_v2 leest het als richting).
+  const gi = el("div", "instr globaal"); const gid = "oi-" + d.id; const gl = el("label", null, "Instructie voor het onderzoek (geldt voor alle vormen)"); gl.htmlFor = gid;
+  const gt = el("textarea"); gt.id = gid; gt.dataset.onderzoeksinstructie = "1"; gt.maxLength = 500;
+  gt.placeholder = "Bijvoorbeeld: Focus op Nederlandse bedrijven, cijfers na 2025, en wat dit betekent voor leiders";
+  gt.value = d.onderzoekInstructie || ""; gt.oninput = () => { d.onderzoekInstructie = gt.value; };
+  gi.append(gl, gt); v.append(gi);
   v.append(el("div", "noot", "Voorstel: " + (d.voorstel || d.vormen).join(" + ")));
   for (const [gnaam, vormen] of VORMEN) {
     const gv = el("div", "vgroep"); gv.append(el("div", "vk", gnaam)); const ch = el("div", "chips"); ch.setAttribute("role", "group"); ch.setAttribute("aria-label", gnaam);
@@ -402,7 +409,7 @@ function dossierUitvoering(d) {
   const ac = el("div", "acties");
   // Richard OW-119713: "Er zijn altijd meerdere vormen. Nooit 1 vorm": starten kan pas vanaf 2 vormen (× op het bord mag later tot 1)
   const go = knop(`Start onderzoek (${d.vormen.length} ${d.vormen.length === 1 ? "vorm" : "vormen"})`, "hoofd", "start-onderzoek"); go.disabled = d.vormen.length < 2;
-  go.onclick = () => { if (d.vormen.length < 2) return; d.stap = 3; d.status = "gemaakt"; alles(); melding(`Onderzoek gestart voor “${d.onderwerp.slice(0, 40)}”`, () => { d.stap = 2; d.status = "jou"; alles(); }); };
+  go.onclick = () => { if (d.vormen.length < 2) return; d.stap = 3; d.status = "gemaakt"; alles(); melding(`Onderzoek gestart voor “${d.onderwerp.slice(0, 40)}”${(d.onderzoekInstructie || "").trim() ? ", met jouw instructie" : ""}`, () => { d.stap = 2; d.status = "jou"; alles(); }); };
   const weg = knop("Dossier weg", null, "dossier-weg"); weg.onclick = () => { const i = dossiers.indexOf(d); dossiers.splice(i, 1); alles(); melding("Dossier weg", () => { dossiers.splice(i, 0, d); alles(); }); };
   ac.append(go, weg, el("span", "noot min2", d.vormen.length < 2 ? "Kies minstens 2 vormen" : ""));
   v.append(ac); return v;
@@ -435,6 +442,11 @@ function bordKaart(d) {
   b.append(ul);
   const ac = el("div", "acties");
   if (d.stap === 2) { const g = knop("Kies de uitvoering", "klein hoofd", "naar-uitvoering"); g.onclick = () => toon("uitvoering"); ac.append(g); }
+  if (d.stap >= 3 && (d.onderzoekInstructie || "").trim()) {
+    const vol = d.onderzoekInstructie.trim(), kort = vol.length > 60 ? vol.slice(0, 59) + "…" : vol;
+    b.append(el("div", "extra instructie", "Instructie: " + kort));
+    const mi = el("details", "extra"); mi.append(el("summary", null, "Meer informatie"), el("div", "noot volledig", "Instructie voor het onderzoek: " + vol)); b.append(mi);
+  }
   if (d.stap === 3) {
     const a = el("a", null, "Open het onderzoek (bestaand board)"); a.href = ONDERZOEK_URL; a.target = "_blank"; a.rel = "noopener"; a.dataset.knop = "open-onderzoek";
     b.append(el("div", "extra")); b.lastChild.append(a);
@@ -456,46 +468,7 @@ function bordKaart(d) {
   ac.append(weg); b.append(ac); return b;
 }
 
-// ── knoppenkaart ──
-const KNOPPENKAART = [
-  ["Triage 1, Ster, Later, Instapaper, Stack", "Weg", "1 Kiezen: Weg (sneltoets 4)"],
-  ["Triage 1, Ster, Later, Instapaper, Stack", "Later / Geen later", "1 Kiezen: Later / Geen later (sneltoets 3); bron-tab Later"],
-  ["Triage 1, Ster, Later, Instapaper, Stack", "★ Ster / Geen ster", "1 Kiezen: Ster / Geen ster (sneltoets 2); bron-tab Ster"],
-  ["Triage 1, Ster, Later, Instapaper", "Rij (naar De Rij)", "1 Kiezen: Kies dit item (sneltoets 1) → dossier → 2 Uitvoering kiezen"],
-  ["Triage 1, Ster, Later, Instapaper", "Dossier (bewaar in kennisdossier)", "1 Kiezen: Meer ▾ → Bewaar in kennisdossier (los van het nieuwe dossier per onderwerp)"],
-  ["Triage 1, Ster, Later, Instapaper, Podcasts", "Naar ▾ (ander bord)", "1 Kiezen: Meer ▾ → Naar ander bord"],
-  ["Triage 1, Ster, Later, Instapaper, Nieuwsbrieven", "Uitwerken", "1 Kiezen: Meer ▾ → Uitwerken (fragment of zaak)"],
-  ["Triage 1, Instapaper", "⚠ (open de rij, waarschuwing)", "1 Kiezen: Meer ▾ → Meer informatie"],
-  ["Triage 1, Stack", "Groep opsplitsen; Dossier/Ster/Later/Weg (N) op een groep", "1 Kiezen: op de groepskop (blijft), naast Kies/Ster/Later/Weg als geheel"],
-  ["Nieuw onderwerp", "★ Ster / Later / Weg als geheel; Onderzoek als geheel →", "1 Kiezen: groepskop: Ster/Later/Weg als geheel; Kies als geheel"],
-  ["Triage 1, Inhalen", "Tabs Nieuws, Informatie, Alles, Rij, Dossier, Later, ★ Ster, Oktober; Dagbeeld", "1 Kiezen: bron-tabs en filters (Dagbeeld = standaard)"],
-  ["Triage 1, Ster, Later, Instapaper, Stack", "Alles / Alleen eigen / Alleen van buiten; Stroom ▾", "1 Kiezen: filter Alleen eigen en Stroom (blijven)"],
-  ["Triage 1", "Gezien tot hier; teller", "1 Kiezen: teller “Nog N voor vandaag” → “Je bent bij”"],
-  ["Triage 1, Inhalen", "Achterstand", "1 Kiezen: apart zichtbaar onder de teller; Inhalen blijft eigen scherm"],
-  ["Inhalen", "Toch bekijken; Hele groep weg / later", "Inhalen (apart, zelfde kaart en groepsknoppen)"],
-  ["Alle lijsten", "Toon alle N →; lange lijsten", "1 Kiezen: hoogstens 50 kaarten per scherm, dichte groepen eerst"],
-  ["Triage 1", "↩ Teruggezet (N); Oude weergave", "1 Kiezen: filter Teruggezet; Oude weergave onder Beheer"],
-  ["Triage 2", "Meer ▼ · Weg · Later · Ster · Rij; Input/Later/Ster/Weg; Kaart/Raster/Lijst; Regels", "1 Kiezen (Triage 2 vervalt, oude #-links verwijzen door); Regels naar Beheer"],
-  ["Papers", "Onderzoek dit ▾ · ★ Ster · Later · Weg; Abstract", "1 Kiezen, bron-tab Papers: Kies dit item · Ster · Later · Weg; abstract en score onder Meer ▾"],
-  ["Nieuwsbrieven", "Vinkje per zaak · Uitwerken (N) · Weg; verborgen zaken tonen", "1 Kiezen, bron-tab Nieuwsbrieven: vinkje + Kies (= Uitwerken), Weg; verborgen zaken blijft"],
-  ["Podcasts & YouTube", "▸ hoofdstukken en tijdcodes · ★ Ster · Later · Weg per fragment · Weg hele aflevering · Naar ▾", "1 Kiezen, bron-tab Podcasts: dezelfde hoofdstukken en tijdcodes; Kies per fragment"],
-  ["Uitwerken", "Fragment ★ Ster · Later · Dossier; Terug naar Overzicht", "Blijft (bron-tab onder Kiezen); een gekozen fragment wordt een dossier"],
-  ["Nieuw onderwerp", "Startvak: Typ een onderwerp · Long-read / Alleen nieuwsbrief · opties ▾", "1 Kiezen: Eigen onderwerp; vormen in 2 Uitvoering kiezen"],
-  ["Nieuw onderwerp", "Onderzoek dit", "1 Kiezen: Kies dit item"],
-  ["Nieuw onderwerp", "Maak hiervan ▾ (Social / Video)", "2 Uitvoering kiezen: vormen in 4 groepen"],
-  ["Nieuw onderwerp", "Lopend onderwerp: Aanpassen · Weg", "Bord: dossierkaart (Kies de uitvoering, Dossier weg, × per item)"],
-  ["Alle", "Sneltoetsen 1–5 en Z", "1 Kiezen: 1 Kies · 2 Ster · 3 Later · 4 Weg · 5 Meer · Z Ongedaan; daarna de volgende kaart"],
-  ["Alle", "Ongedaan (melding)", "Overal, ook na Kies, Start onderzoek, × en Dossier weg"],
-  ["Onderzoeksboard (ai-trends-2027)", "+ Kiezen · Commentaar · Verdieping · Akkoord: maak de outline · Wis keuze", "3 Onderzoek: ongewijzigd, via de link; heronderzoek via Commentaar"],
-  ["Artikelpagina (module-werkplek)", "Alle knoppen", "4 Tekst: ongewijzigd, via de link"],
-  ["De Rij, ContentQueue, Plank", "Bestaande knoppen", "5 Creative en 6 Publiceren en meten (status in deze mockup; schermen blijven)"]];
-function tekenKaart() {
-  const s = document.getElementById("s-kaart"); s.innerHTML = "";
-  s.append(el("p", "noot", "Elke bestaande knop of functie en zijn nieuwe plek. Er verdwijnt niets: wat niet op de kaart past, staat onder Meer ▾, op de groepskop of in een filter."));
-  const vak = el("div", "tabelvak"); const tb = el("table"); const th = el("tr"); ["Nu op", "Knop of functie", "Nieuwe plek"].forEach((x) => th.append(el("th", null, x)));
-  tb.append(th); for (const r of KNOPPENKAART) { const tr = el("tr"); r.forEach((x) => tr.append(el("td", null, x))); tb.append(tr); }
-  vak.append(tb); s.append(vak);
-}
+
 
 // ── algemeen ──
 function tellers() {
@@ -507,9 +480,9 @@ function tellers() {
 function alles() { tellers(); tekenKiezen(); tekenUitvoering(); tekenBord(); }
 function toon(scherm) { schermNu = scherm;
   document.querySelectorAll(".stations button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.scherm === scherm)));
-  for (const id of ["kiezen", "uitvoering", "bord", "kaart"]) document.getElementById("s-" + id).hidden = id !== scherm; }
+  for (const id of ["kiezen", "uitvoering", "bord"]) document.getElementById("s-" + id).hidden = id !== scherm; }
 document.querySelectorAll(".stations button").forEach((b) => b.onclick = () => toon(b.dataset.scherm));
-tekenKaart(); alles();
+alles();
 </script>
 </body>
 </html>
