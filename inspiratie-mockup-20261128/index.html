@@ -56,6 +56,7 @@ h1{font-size:24px;margin:4px 0 2px}
 .chip .tag{font-size:10.5px;margin-left:6px;color:var(--zacht);border:1px solid var(--lijn);border-radius:4px;padding:0 4px}
 .bevestig{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;margin:2px 0 6px}
 .bevestig .k.hoofd{background:var(--accent);border-color:var(--accent);color:#fff}
+.bevestig .k:disabled{opacity:.45;cursor:not-allowed}
 .ook{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px}
 .k.klein{font-size:12px;padding:3px 8px}
 .melding{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--inkt);color:var(--vlak);padding:8px 14px;border-radius:8px;font-size:13px;display:none;gap:10px;align-items:center}
@@ -231,14 +232,15 @@ function rij(it, lezing) {
   const chips = el("div", "chips"); chips.setAttribute("role", "group"); chips.setAttribute("aria-label", "Vormen, meerdere mogelijk");
   const regel = el("div", "bevestig"); regel.setAttribute("role", "status");
   const tekenRegel = () => { regel.innerHTML = "";
-    if (!gekozen.size) { regel.append(el("span", "noot", "Kies één of meer vormen.")); return; }
     const namen = MEDIA.filter(([n]) => gekozen.has(n)), wacht = namen.filter(([, , kan]) => !kan).map(([n]) => n);
-    regel.append(el("span", null, `Je maakt hiervan: ${namen.map(([n]) => n).join(", ")} (${namen.length})`));
+    if (!namen.length) regel.append(el("span", "noot", "Kies één of meer vormen."));
+    else regel.append(el("span", null, `Je maakt hiervan: ${namen.map(([n]) => n).join(", ")} (${namen.length})`));
     if (wacht.length) regel.append(el("span", "noot", ` · ${wacht.join(", ")}: maakt het board nog niet, wacht in de Rij`));
-    const ok = el("button", "k hoofd", "Bevestig"); ok.type = "button"; ok.dataset.knop = "bevestig";
-    ok.onclick = () => { const n = gekozen.size; gekozen.clear(); chips.querySelectorAll("button").forEach((c) => c.setAttribute("aria-pressed", "false"));
-      paneel.hidden = true; mk.setAttribute("aria-expanded", "false"); melding(`${n} ${n === 1 ? "item" : "items"} naar de Rij, eerst de tekst (mockup)`, null); };
-    const wijzig = el("button", "k", "Wijzig"); wijzig.type = "button"; wijzig.dataset.knop = "wijzig";
+    // TOEZICHT 28-11: zonder keuze is Bevestig onklikbaar (disabled); de klik zelf controleert het ook nog
+    const ok = el("button", "k hoofd", "Bevestig"); ok.type = "button"; ok.dataset.knop = "bevestig"; ok.disabled = !namen.length;
+    ok.onclick = () => { const n = gekozen.size; if (!n) return; gekozen.clear(); chips.querySelectorAll("button").forEach((c) => c.setAttribute("aria-pressed", "false"));
+      tekenRegel(); paneel.hidden = true; mk.setAttribute("aria-expanded", "false"); melding(`${n} ${n === 1 ? "item" : "items"} naar de Rij, eerst de tekst (mockup)`, null); };
+    const wijzig = el("button", "k", "Wijzig"); wijzig.type = "button"; wijzig.dataset.knop = "wijzig"; wijzig.disabled = !namen.length;
     wijzig.onclick = () => { chips.querySelector("button").focus(); chips.scrollLeft = 0; };
     regel.append(ok, wijzig); };
   for (const [naam, noot, kan] of MEDIA) {
