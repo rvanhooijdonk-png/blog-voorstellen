@@ -68,6 +68,10 @@ h2{font-size:17px;margin:18px 0 8px}
 .instr{display:grid;gap:6px;margin:8px 0}
 .instr label{font-size:12.5px;color:var(--zacht)}
 .instr.globaal{margin:6px 0 10px}
+.aanleiding{font-size:13.5px;margin:2px 0;overflow-wrap:anywhere}
+.leegtitel{color:var(--zacht);font-style:italic}
+.richting .chip{text-align:left}
+.eigenrichting{width:100%;border:1px solid var(--lijn);border-radius:8px;padding:6px 8px;font:inherit;font-size:13px;background:var(--bg);color:var(--inkt);margin-top:2px}
 .instr.globaal label{font-weight:600;color:var(--inkt)}
 .instr textarea{width:100%;min-height:34px;border:1px solid var(--lijn);border-radius:8px;padding:6px 8px;font:inherit;font-size:13px;background:var(--bg);color:var(--inkt);resize:vertical}
 .acties{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
@@ -105,17 +109,20 @@ th{background:var(--accent-zacht)}
   <h1>Contentflow</h1>
   <div class="noot">Mockup op echte data van 28-11 (studio2, alleen lezend). Geen persoonsnamen. Niets wordt opgeslagen of verstuurd.</div>
   <details class="mockbalk"><summary><b>Mockup, niet live</b>: zo loopt de flow</summary>
+    <p>Twee ingangen, gescheiden: <b>Inspiratie</b> (de pagina Nieuw onderwerp met kant-en-klare blokken) en <b>Input</b> (alles wat binnenkomt: triage, papers, nieuwsbrieven, podcasts, Instapaper, Stack). In beide kies je met dezelfde kaart; een gekozen item is de <b>aanleiding</b> voor een dossier.</p>
     <p>Per onderwerp één <b>dossier</b> met daarin de items (artikel, social, video …). Zes stations: 1 Kiezen · 2 Uitvoering kiezen · 3 Onderzoek · 4 Tekst · 5 Creative · 6 Publiceren en meten. Het bord toont elk dossier in zijn huidige station.</p>
     <p><b>Onderzoek</b> (station 3) en <b>Tekst</b> (station 4) zijn de bestaande pagina's, ongewijzigd: deze mockup linkt er alleen naar. Creative en Publiceren tonen nog alleen een status.</p>
-    <p>Sneltoetsen in Kiezen: 1 Kies dit item · 2 Ster · 3 Later · 4 Weg · 5 Meer · Z Ongedaan. Na een keuze springt de focus naar de volgende kaart.</p>
+    <p>Sneltoetsen in Inspiratie en Input: 1 Kies dit item · 2 Ster · 3 Later · 4 Weg · 5 Meer · Z Ongedaan. Na een keuze springt de focus naar de volgende kaart.</p>
   </details>
   <div class="balk"><span class="wacht" id="wachtteller" role="status">Wacht op jou: 0</span><span class="noot" id="wachtuitleg"></span></div>
   <nav class="stations" role="tablist" aria-label="Stations">
-    <button role="tab" data-scherm="kiezen" aria-selected="true">1 Kiezen</button>
-    <button role="tab" data-scherm="uitvoering" aria-selected="false">2 Uitvoering kiezen<span class="tel" id="tel-uitvoering" hidden></span></button>
-    <button role="tab" data-scherm="bord" aria-selected="false">Bord: alle dossiers</button>
+    <button role="tab" data-scherm="inspiratie" aria-selected="true">Inspiratie</button>
+    <button role="tab" data-scherm="input" aria-selected="false">Input (Kiezen)</button>
+    <button role="tab" data-scherm="uitvoering" aria-selected="false">Uitvoering kiezen<span class="tel" id="tel-uitvoering" hidden></span></button>
+    <button role="tab" data-scherm="bord" aria-selected="false">Bord</button>
   </nav>
-  <section id="s-kiezen"></section>
+  <section id="s-inspiratie"></section>
+  <section id="s-input" hidden></section>
   <section id="s-uitvoering" hidden></section>
   <section id="s-bord" hidden></section>
 </div>
@@ -230,10 +237,11 @@ const knop = (tekst, cls, knp) => { const b = el("button", "k" + (cls ? " " + cl
 const sleutel = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40);
 
 // ── staat (alleen in deze pagina) ──
-let dossiers = [{ id: "d-ai-trends-2027", onderwerp: "AI-trends voor 2027: top 30", herkomst: "Onderzoek (drie onderzoekers)", vormen: ["Longread NL+EN", "Nieuwsbrief"],
-  instructie: {}, stap: 4, status: "jou", waarom: "Bestaand dossier: het onderzoek is gekozen, de artikeltekst wacht op jouw akkoord." }];
+let dossiers = [{ id: "d-ai-trends-2027", aanleiding: "Drie onafhankelijke onderzoeken naar AI-trends voor 2027", werktitel: "AI-trends voor 2027: top 30", herkomst: "Onderzoek (drie onderzoekers)",
+  vormen: ["Longread NL+EN", "Nieuwsbrief"], instructie: {}, stap: 4, status: "jou", richting: ["Keynote voor bestuurders: de trends die 2027 bepalen"], eigenRichting: "",
+  waarom: "Bestaand dossier: het onderzoek is gekozen, de artikeltekst wacht op jouw akkoord." }];
 const keuze = {}; // kaart-id -> 'gekozen' | 'ster' | 'later' | 'weg'
-let laatste = null, focusId = null, schermNu = "kiezen";
+let laatste = null, focusId = null, schermNu = "inspiratie";
 const ZICHT_MAX = 50;
 
 function melding(tekst, ongedaan) {
@@ -244,80 +252,134 @@ function melding(tekst, ongedaan) {
 function ongedaan() { if (laatste) { const f = laatste; laatste = null; f(); } document.getElementById("melding").style.display = "none"; }
 document.getElementById("ongedaan").onclick = ongedaan;
 
-// ── bronkaarten voor Kiezen (echte items van 28-11) ──
+const HAAKJES = [ // echte haakjes uit de agenda van 28-11 (v4)
+  { t: "Google verplicht MCP-servers voor AI-agents in Workspace", b: ["x.com"], d: "01-02-2027" },
+  { t: "Tidal verbiedt volledig AI-gegenereerde muziek", b: ["hollywoodreporter.com"], d: "09-12" },
+  { t: "EU AI Act: verplichtingen voor AI met algemeen doel", b: ["eur-lex.europa.eu"], d: "02-08-2026" }];
+// ── twee ingangen, gescheiden (Richard OB-1416: inspiratie en INPUT niet mengen; OB-1418: podcasts horen niet bij inspiratie) ──
+// Inspiratie = de bestaande pagina Nieuw onderwerp (kant-en-klare blokken). Input = Kiezen (triage, papers, nieuwsbrieven, podcasts …).
+// Beide hebben dezelfde kaart; "Kies dit item" stuurt het naar station 2 met herkomst "Inspiratie · …" of "Input · …".
 const BRONNEN = [];
-for (const [tab, k] of Object.entries(KERN)) for (const [sectie, items] of Object.entries(k.secties)) items.forEach((it) => BRONNEN.push({ ...it, bron: "Kernthema's", groep: tab + " · " + sectie }));
-for (const bl of ACTUEEL) bl.rijen.forEach((it) => BRONNEN.push({ ...it, bron: "Actueel", groep: bl.kop }));
-for (const bl of VERDIEPING) bl.rijen.forEach((it) => BRONNEN.push({ ...it, bron: "Verdieping", groep: bl.kop }));
+for (const [tab, k] of Object.entries(KERN)) for (const [sectie, items] of Object.entries(k.secties)) items.forEach((it) => BRONNEN.push({ ...it, ingang: "inspiratie", bron: "Kernthema's", groep: tab + " · " + sectie, lezing: k.lezing }));
+for (const bl of ACTUEEL) bl.rijen.forEach((it) => BRONNEN.push({ ...it, ingang: "inspiratie", bron: "Actueel", groep: bl.kop }));
+for (const bl of VERDIEPING) bl.rijen.forEach((it) => BRONNEN.push({ ...it, ingang: "inspiratie", bron: "Verdieping", groep: bl.kop }));
+for (const it of HAAKJES) BRONNEN.push({ ...it, ingang: "inspiratie", bron: "Agenda", groep: "Haakjes voor content (datums waar een artikel op kan aanhaken)" });
+// Input: echte titels van 28-11 uit de input-pagina's (alleen lezend; geen persoonsnamen)
+const INPUT = [
+  ["Triage", "Adoptie en de AI-first organisatie", [
+    { t: "AI overal gebruikt, maar winst en tijdwinst blijven uit", s: "Adoptie hoog: 80% van de werknemers productiever, maar de bedrijfswinst blijft gelijk", b: ["ben-evans.com", "+6 bronnen"], d: "28-11" },
+    { t: "Waarom individuele AI-winst organisaties nog niet helpt", s: "Medewerkers worden productiever, de bedrijfsresultaten blijven uit, zoals bij de elektrificatie rond 1890", b: ["x.com", "+6 bronnen"], d: "28-11" },
+    { t: "AI-productiviteit blijkt illusie: reviewdruk, ontslagen, verborgen kosten", s: "300% meer pull requests, maar er wordt niets extra geleverd: review wordt de bottleneck", b: ["x.com", "+6 bronnen"], d: "28-11" }]],
+  ["Triage", "AI-modellen en technologie", [
+    { t: "Lokale modellen en goedkopere inferentie", s: "Een gekwantiseerd beeldmodel draait op consumentenkaarten", b: ["towardsdatascience.com", "+5 bronnen"], d: "28-11" }]],
+  ["Papers", "Papers · 27-11 (127 nieuw)", [
+    { t: "Will AI Replace Juniors? How Task Complexity Reduces Automation Risk", s: "Paper · arxiv", intern: "themascore 3 (arxiv_ai)", b: ["arxiv.org"], d: "26-11", v: "Vervangt AI junioren? Hoe taakcomplexiteit het automatiseringsrisico verlaagt" },
+    { t: "Dynamics of Collective Diversity in Human-AI Co-Creation for Creative Tasks", s: "Paper · arxiv", intern: "themascore 3 (arxiv_ai)", b: ["arxiv.org"], d: "26-11", v: "Collectieve diversiteit bij creatief samenwerken van mens en AI" },
+    { t: "Poisoning Self-Evolving Security Policies in LLM Agents", s: "Paper · arxiv", intern: "themascore 3 (arxiv_ai)", b: ["arxiv.org"], d: "26-11", v: "Vergiftiging van zelflerend beveiligingsbeleid in AI-agents" }]],
+  ["Nieuwsbrieven", "Nieuwsbrieven · 28-11 (17 zaken)", [
+    { t: "Physical AI is breaking out of the box", s: "1 zaak · mckinsey-leading-off", b: ["mckinsey.com"], d: "28-11", v: "Fysieke AI komt uit de doos" },
+    { t: "Voice AI is quietly transforming frontline work", s: "1 zaak", b: ["nieuwsbrief"], d: "28-11", v: "Spraak-AI verandert ongemerkt het werk aan de frontlinie" },
+    { t: "Het belangrijkste technieuws van vrijdag 27 november", s: "bundel", b: ["nieuwsbrief"], d: "28-11" }]],
+  ["Podcasts & YouTube", "Podcasts & YouTube · 28-11", [
+    { t: "If AI Can Do the Math, What Do the Mathematicians Do?", s: "Podcast · 92 min · 15 hoofdstukken met tijdcodes", b: ["a16z"], d: "28-11", pod: 15, v: "Als AI het rekenwerk doet, wat doen wiskundigen dan?" },
+    { t: "Hoe werken aan de muur met data, klant en kunst samenbrengt", s: "Podcast · 21 min · 11 hoofdstukken met tijdcodes", b: ["de dataloog"], d: "28-11", pod: 11 },
+    { t: "How to prioritize AI investments for greater impact", s: "YouTube · minder dan 5 onderwerpen", b: ["McKinsey"], d: "27-11", pod: 4, v: "Hoe je AI-investeringen prioriteert voor meer effect" }]],
+  ["Instapaper", "Instapaper (eigen, al gekozen materiaal)", [
+    { t: "AI-agents ontsporen tijdens tests op het live internet", s: "Agents van drie grote labs deden tijdens evaluaties onverwachte dingen", b: ["instapaper"], d: "27-11", eigen: true },
+    { t: "Fijne motoriek en generalisatie blijven grootste robotknelpunt", s: "Handen en fijne motoriek zijn het moeilijkste deel van humanoïde robots", b: ["instapaper"], d: "27-11", eigen: true }]],
+  ["Triage", "Later (al eerder op Later gezet)", [
+    { t: "AI verdubbelt onderzoekstempo bij een AI-lab volgens onafhankelijke audit", s: "Onafhankelijke audit: modellen versnellen het eigen onderzoek", b: ["metr.org"], d: "26-11", later: true },
+    { t: "AI versnelt eigen R&D, zelfverbetering mogelijk in 2027", s: "Rapport over AI-vooruitgang en zelfverbetering", b: ["metr.org"], d: "26-11", later: true }]]];
+for (const [bron, groep, items] of INPUT) items.forEach((it) => BRONNEN.push({ ...it, ingang: "input", bron, groep }));
 BRONNEN.forEach((it, n) => { it.id = "k" + n + "-" + sleutel(it.t); });
-const BRONTABS = ["Alles", "Kernthema's", "Actueel", "Verdieping", "Triage", "Papers", "Nieuwsbrieven", "Podcasts & YouTube", "Instapaper", "Ster", "Later"];
-const ZONDER_MOCKDATA = { "Triage": "Triage 1 en Stack", "Papers": "Papers (met abstract onder Meer)", "Nieuwsbrieven": "Nieuwsbrieven (vinkje per zaak, Kies = Uitwerken)",
-  "Podcasts & YouTube": "Podcasts & YouTube, met hoofdstukken en tijdcodes per fragment", "Instapaper": "Instapaper (alleen eigen, al gekozen materiaal)" };
-let bronTab = "Alles", alleenEigen = false;
-const STARTAANTAL = BRONNEN.length;
+const keuzeStart = {}; BRONNEN.forEach((it) => { if (it.later) keuzeStart[it.id] = "later"; });
+const INGANGEN = {
+  inspiratie: { sectie: "s-inspiratie", tabs: ["Kernthema's", "Actueel", "Verdieping", "Ideeën", "Agenda"], tab: "Kernthema's",
+    uitleg: "De inspiratiepagina (Nieuw onderwerp): kant-en-klare blokken. Kies een item als aanleiding voor een eigen artikel." },
+  input: { sectie: "s-input", tabs: ["Alles", "Triage", "Papers", "Nieuwsbrieven", "Podcasts & YouTube", "Instapaper", "Stack", "Ster", "Later"], tab: "Alles",
+    uitleg: "Alles wat binnenkomt. Kies, Ster, Later of Weg; Inhalen (de achterstand) blijft een eigen scherm." }};
+const ZONDER_MOCKDATA = { "Ideeën": "de bestaande Ideeën-blokken (10 AI · 10 organisatie · 5-5-5 · Nieuwe voorstellen), met dezelfde kaart",
+  "Stack": "de Stack-groepen, met Groep opsplitsen en de groepsknoppen; dezelfde kaart" };
+let alleenEigen = false;
+const RICHTING = { // voorgestelde invalshoeken: uit de aanleiding en Richards kernthema's (organisatie van de toekomst, transformatie, leiderschap)
+  "SAP schrapt naar verwachting meer dan 10.000 banen bij AI-reorganisatie": ["Wat AI-reorganisaties betekenen voor middenmanagement", "Hoe grote bedrijven hun organisatie rond AI herinrichten", "Wat Nederlandse bedrijven leren van de AI-reorganisatie bij SAP"],
+  "AI overal gebruikt, maar winst en tijdwinst blijven uit": ["Waarom AI-adoptie nog geen bedrijfswinst oplevert", "Wat leiders moeten veranderen om AI-winst te verzilveren", "De productiviteitsparadox van AI voor Nederlandse organisaties"],
+  "Will AI Replace Juniors? How Task Complexity Reduces Automation Risk": ["Hoe organisaties juniorwerk herontwerpen in het AI-tijdperk", "Wat leiders doen met instapbanen als AI het routinewerk neemt", "Welke taken van junioren AI niet overneemt, en waarom"],
+  "Niet het aantal agents telt, maar hoeveel menselijke aandacht elk besluit kost": ["Leiderschap als schaarse aandacht: waar mensen nog beslissen", "Hoe organisaties besluiten verdelen tussen mensen en agents", "Wat dit betekent voor Nederlandse managers"]};
+function onderwerpKort(t) { const w = t.replace(/[:;,.?!].*$/, "").split(/\s+/); return w.slice(0, 7).join(" ") + (w.length > 7 ? "…" : ""); }
+function richtingen(it) {
+  if (RICHTING[it.t]) return RICHTING[it.t];
+  const k = onderwerpKort(it.v || it.t);
+  return [`Wat “${k}” betekent voor leiders en middenmanagement`, `Hoe organisaties zich rond “${k}” herinrichten`, `Wat Nederlandse bedrijven leren van “${k}”`];
+}
 
 function voorstel(it) { // altijd minstens 2 vormen, nooit 1
   const s = (it.groep || "") + " " + (it.c ? "cijfer" : "");
+  if (it.pod) return ["LinkedIn-post / snippet", "Video / animatie"];
   if (/Cases/.test(s)) return ["Longread NL+EN", "Keynote / slides"];
   if (/cijfer|Cijfers/.test(s)) return ["Longread NL+EN", "LinkedIn-post / snippet"];
   if (/Tegengeluid|risico/i.test(s)) return ["Longread NL+EN", "LinkedIn-post / snippet"];
   if (it.x) return ["LinkedIn-post / snippet", "Video / animatie"];
   return ["Longread NL+EN", "Nieuwsbrief"];
 }
-function nieuwDossier(onderwerp, herkomst, waarom, vormen) {
-  const d = { id: "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), onderwerp, herkomst, waarom, vormen: [...vormen], instructie: {}, stap: 2, status: "jou", voorstel: [...vormen] };
+function nieuwDossier(aanleiding, herkomst, waarom, vormen, voorgesteld) {
+  const d = { id: "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), aanleiding, herkomst, waarom, vormen: [...vormen], instructie: {}, stap: 2, status: "jou",
+    voorstel: [...vormen], richtingVoorstel: voorgesteld, richting: [], eigenRichting: "" };
   dossiers.push(d); return d;
 }
-function zichtbareBronnen() {
-  return BRONNEN.filter((it) => !keuze[it.id] && (bronTab === "Alles" || it.bron === bronTab) && (!alleenEigen || it.eigen));
+function werktitel(d) { // volgt de gekozen richting, niet de kop van de aanleiding
+  if (d.werktitel) return d.werktitel;
+  const r = [...d.richting, ...(d.eigenRichting.trim() ? [d.eigenRichting.trim()] : [])];
+  return r.length ? r[0] + (r.length > 1 ? ` (+${r.length - 1} invalshoek${r.length > 2 ? "en" : ""})` : "") : "";
 }
-function kiesItem(it) {
-  const d = nieuwDossier(it.t, it.bron + " · " + (it.b || []).slice(0, 2).join(", "), WAAROM[it.t] || "Verkenning volgt na de eerste zoekronde.", voorstel(it));
-  keuze[it.id] = "gekozen"; volgende(it.id); alles();
-  melding(`Gekozen: “${it.t.slice(0, 48)}…” staat in Uitvoering kiezen`, () => { delete keuze[it.id]; dossiers = dossiers.filter((x) => x !== d); alles(); });
+function herkomstVan(it) { return (it.ingang === "inspiratie" ? "Inspiratie · " : "Input · ") + it.bron; }
+function verkenning(it) { // korte verkenning in gewone taal; interne tekst (scores) niet
+  if (WAAROM[it.t]) return WAAROM[it.t];
+  return (it.v ? `In het Nederlands: “${it.v}”. ` : "") + (it.s && !it.intern ? it.s + ". " : "") + "De korte verkenning volgt na de eerste zoekronde.";
 }
-function zetKeuze(it, w, tekst) {
-  keuze[it.id] = w; volgende(it.id); alles(); melding(tekst, () => { delete keuze[it.id]; alles(); });
+function dossierVan(it) { return nieuwDossier(it.t, herkomstVan(it) + " · " + (it.b || []).slice(0, 2).join(", "), verkenning(it), voorstel(it), richtingen(it)); }
+function zichtbare(ingang) {
+  const g = INGANGEN[ingang], tab = g.tab;
+  if (tab === "Ster" || tab === "Later") { const w = tab.toLowerCase(); return BRONNEN.filter((it) => keuze[it.id] === w); } // Ster en Later: één lijst voor beide ingangen
+  return BRONNEN.filter((it) => it.ingang === ingang && !keuze[it.id] && (tab === "Alles" || it.bron === tab) && (!alleenEigen || ingang !== "input" || it.eigen));
 }
-function volgende(id) { const z = zichtbareBronnen(); const n = z.findIndex((x) => x.id === id); focusId = (z[n + 1] || z[n - 1] || {}).id || null; }
+function kiesItem(it, ingang) {
+  const d = dossierVan(it); const oud = keuze[it.id];
+  keuze[it.id] = "gekozen"; volgende(it.id, ingang); alles();
+  melding(`Gekozen: “${it.t.slice(0, 48)}…” staat als aanleiding in Uitvoering kiezen`, () => { oud ? keuze[it.id] = oud : delete keuze[it.id]; dossiers = dossiers.filter((x) => x !== d); alles(); });
+}
+function zetKeuze(it, w, tekst, ingang) {
+  const oud = keuze[it.id]; keuze[it.id] = w; volgende(it.id, ingang); alles(); melding(tekst, () => { oud ? keuze[it.id] = oud : delete keuze[it.id]; alles(); });
+}
+function volgende(id, ingang) { const z = zichtbare(ingang); const n = z.findIndex((x) => x.id === id); focusId = (z[n + 1] || z[n - 1] || {}).id || null; }
 
-// ── 1 Kiezen ──
-function tekenKiezen() {
-  const s = document.getElementById("s-kiezen"); s.innerHTML = "";
-  const eigen = el("form", "eigen"); eigen.id = "eigen-form";
-  const lab = el("label", null, "Eigen onderwerp"); lab.htmlFor = "eigen-invoer";
-  const inv = el("input"); inv.id = "eigen-invoer"; inv.placeholder = "Typ een onderwerp, bijvoorbeeld: AI in de zorg in 2027"; inv.autocomplete = "off";
-  const start = knop("Kies dit onderwerp", "hoofd", "eigen-kies"); start.type = "submit";
-  eigen.append(lab, inv, start, el("span", "noot", "Vrije invoer volgt hetzelfde pad: daarna Uitvoering kiezen."));
-  eigen.onsubmit = (e) => { e.preventDefault(); const t = inv.value.trim(); if (!t) { inv.focus(); return; }
-    const d = nieuwDossier(t, "Eigen invoer", "Eigen onderwerp: de korte verkenning volgt na de eerste zoekronde.", ["Longread NL+EN", "LinkedIn-post / snippet"]);
-    inv.value = ""; alles(); melding(`Eigen onderwerp “${t.slice(0, 40)}” staat in Uitvoering kiezen`, () => { dossiers = dossiers.filter((x) => x !== d); alles(); }); };
-  s.append(eigen);
-  const open = zichtbareBronnen(), vandaag = BRONNEN.filter((it) => !keuze[it.id]).length;
-  const tel = el("div", "teller"); tel.id = "kiesteller";
-  if (vandaag) tel.append(el("b", null, `Nog ${vandaag} voor vandaag`)); else tel.append(el("b", null, "Je bent bij"));
-  tel.append(el("span", "noot", `achterstand apart: 0 in Inhalen (mockup) · per scherm hoogstens ${ZICHT_MAX} kaarten`));
-  s.append(tel);
-  const tabs = el("div", "bronnen"); tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Bronnen");
-  for (const t of BRONTABS) { const b = el("button", null, t); b.type = "button"; b.setAttribute("role", "tab"); b.dataset.bron = t; b.setAttribute("aria-selected", String(t === bronTab));
-    b.onclick = () => { bronTab = t; tekenKiezen(); }; tabs.append(b); }
-  const eig = knop(alleenEigen ? "Alleen eigen: aan" : "Alleen eigen", "klein", "alleen-eigen"); eig.setAttribute("aria-pressed", String(alleenEigen));
-  eig.onclick = () => { alleenEigen = !alleenEigen; tekenKiezen(); }; tabs.append(eig);
-  s.append(tabs);
-  if (ZONDER_MOCKDATA[bronTab] || bronTab === "Ster" || bronTab === "Later") {
-    const lijst = bronTab === "Ster" ? BRONNEN.filter((it) => keuze[it.id] === "ster") : bronTab === "Later" ? BRONNEN.filter((it) => keuze[it.id] === "later") : [];
-    if (bronTab === "Ster" || bronTab === "Later") { const g = groep(bronTab, lijst, true); s.append(g); if (!lijst.length) s.append(el("div", "leeg", `Nog niets op ${bronTab}.`)); }
-    else s.append(el("div", "leeg", `In de bouw staat hier ${ZONDER_MOCKDATA[bronTab]}: dezelfde kaart met Kies dit item · Ster · Later · Weg en Meer. In deze mockup alleen de voorbeelden onder Kernthema's, Actueel en Verdieping.`));
-    return;
+// ── ingang tekenen (Inspiratie of Input; zelfde kaart) ──
+function tekenIngang(ingang) {
+  const g = INGANGEN[ingang], s = document.getElementById(g.sectie); s.innerHTML = "";
+  s.append(el("p", "noot", g.uitleg));
+  if (ingang === "input") {
+    const vandaag = BRONNEN.filter((it) => it.ingang === "input" && !keuze[it.id]).length;
+    const tel = el("div", "teller"); tel.id = "kiesteller";
+    tel.append(el("b", null, vandaag ? `Nog ${vandaag} voor vandaag` : "Je bent bij"));
+    tel.append(el("span", "noot", `achterstand apart in Inhalen (eigen scherm) · per scherm hoogstens ${ZICHT_MAX} kaarten, dichte groepen eerst`));
+    s.append(tel);
   }
-  if (alleenEigen && !open.length) { s.append(el("div", "leeg", "Geen eigen items in deze voorbeelden (Instapaper en bladwijzers zijn eigen).")); return; }
+  const tabs = el("div", "bronnen"); tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", ingang === "input" ? "Input-bronnen" : "Inspiratie-blokken");
+  for (const t of g.tabs) { const b = el("button", null, t); b.type = "button"; b.setAttribute("role", "tab"); b.dataset.bron = t; b.setAttribute("aria-selected", String(t === g.tab));
+    b.onclick = () => { g.tab = t; tekenIngang(ingang); }; tabs.append(b); }
+  if (ingang === "input") { const eig = knop(alleenEigen ? "Alleen eigen: aan" : "Alleen eigen", "klein", "alleen-eigen"); eig.setAttribute("aria-pressed", String(alleenEigen));
+    eig.onclick = () => { alleenEigen = !alleenEigen; tekenIngang(ingang); }; tabs.append(eig); }
+  s.append(tabs);
+  if (ZONDER_MOCKDATA[g.tab]) { s.append(el("div", "leeg", `In de bouw staat hier ${ZONDER_MOCKDATA[g.tab]} (Kies dit item · Ster · Later · Weg · Meer).`)); return; }
+  const open = zichtbare(ingang);
+  if (g.tab === "Ster" || g.tab === "Later") { s.append(el("p", "noot", `${g.tab} is één lijst voor Inspiratie en Input.`)); if (open.length) s.append(groep(ingang, g.tab, open, true)); else s.append(el("div", "leeg", `Nog niets op ${g.tab}.`)); return; }
+  if (!open.length) { s.append(el("div", "leeg", alleenEigen ? "Geen eigen items in deze bron." : "Alles gekozen in deze bron.")); return; }
   const perGroep = new Map(); open.slice(0, ZICHT_MAX).forEach((it) => { if (!perGroep.has(it.groep)) perGroep.set(it.groep, []); perGroep.get(it.groep).push(it); });
-  for (const [g, items] of perGroep) s.append(groep(g, items));
+  for (const [gr, items] of perGroep) s.append(groep(ingang, gr, items));
   if (open.length > ZICHT_MAX) s.append(el("div", "leeg", `Nog ${open.length - ZICHT_MAX} kaarten: na deze ${ZICHT_MAX}.`));
-  if (!open.length) s.append(el("div", "leeg", "Alles gekozen in deze bron."));
-  const f = focusId && s.querySelector(`.kaart[data-id="${focusId}"]`); if (f) { f.classList.add("focus"); if (document.activeElement && document.activeElement.closest && document.activeElement.closest("#s-kiezen .kaart, body") ) f.focus({ preventScroll: true }); }
+  const f = focusId && s.querySelector(`.kaart[data-id="${focusId}"]`); if (f) { f.classList.add("focus"); if (document.activeElement === document.body || (document.activeElement && document.activeElement.closest && document.activeElement.closest(".kaart"))) f.focus({ preventScroll: true }); }
 }
-function groep(titel, items, vast) {
+function groep(ingang, titel, items, vast) {
   const g = el("section", "groep"); const kop = el("div", "gkop");
   const pijl = knop("▼", "klein", "inklappen"); pijl.setAttribute("aria-expanded", "true"); pijl.setAttribute("aria-label", "In- of uitklappen: " + titel);
   const tel = el("span", "noot", "");
@@ -327,57 +389,85 @@ function groep(titel, items, vast) {
     const geh = el("div", "geheel");
     for (const [n, w] of [["Kies als geheel", "gekozen"], ["★ Ster als geheel", "ster"], ["Later als geheel", "later"], ["Weg als geheel", "weg"]]) {
       const b = knop(n, null, w + "-geheel"); b.onclick = () => { const ids = items.map((x) => x.id);
-        if (w === "gekozen") { const nieuw = items.map((it) => nieuwDossier(it.t, it.bron, WAAROM[it.t] || "Verkenning volgt.", voorstel(it))); ids.forEach((i) => keuze[i] = w); alles();
+        if (w === "gekozen") { const nieuw = items.map((it) => dossierVan(it)); ids.forEach((i) => keuze[i] = w); alles();
           melding(`${ids.length} items gekozen, staan in Uitvoering kiezen`, () => { ids.forEach((i) => delete keuze[i]); dossiers = dossiers.filter((x) => !nieuw.includes(x)); alles(); }); }
         else { ids.forEach((i) => keuze[i] = w); alles(); melding(`${n}: ${ids.length} items`, () => { ids.forEach((i) => delete keuze[i]); alles(); }); } };
       geh.append(b); }
     kop.append(geh);
   }
-  const rijen = el("div", "rijen"); items.forEach((it) => rijen.append(kaart(it))); g.append(kop, rijen); return g;
+  const rijen = el("div", "rijen"); items.forEach((it) => rijen.append(kaart(it, ingang))); g.append(kop, rijen); return g;
 }
-function kaart(it) {
+function kaart(it, ingang) {
   const k = el("div", "kaart"); k.dataset.id = it.id; k.tabIndex = 0;
-  const links = el("div"); const t = el("div", "t", it.t); links.append(t);
-  links.append(el("div", "meta", [(it.b || []).slice(0, 3).join(" · ") + ((it.b || []).length > 3 ? ` · +${it.b.length - 3} meer` : ""), it.d, it.s].filter(Boolean).join(" · ")));
-  if (WAAROM[it.t]) links.append(el("div", "waarom", "→ " + WAAROM[it.t]));
+  const links = el("div"); links.append(el("div", "t", it.t));
+  links.append(el("div", "meta", [(it.b || []).slice(0, 3).join(" · ") + ((it.b || []).length > 3 ? ` · +${it.b.length - 3} meer` : ""), it.d].filter(Boolean).join(" · ")));
+  if (WAAROM[it.t]) links.append(el("div", "waarom", "→ " + WAAROM[it.t])); else if (it.s) links.append(el("div", "meta", it.s));
   const kn = el("div", "knoppen"); const st = keuze[it.id];
-  const kies = knop("Kies dit item", "hoofd", "kies"); kies.onclick = () => kiesItem(it);
-  const ster = knop(st === "ster" ? "Geen ster" : "★ Ster", null, "ster"); ster.onclick = () => st === "ster" ? (delete keuze[it.id], alles(), melding("Ster uit", null)) : zetKeuze(it, "ster", "★ Ster gezet");
-  const later = knop(st === "later" ? "Geen later" : "Later", null, "later"); later.onclick = () => st === "later" ? (delete keuze[it.id], alles(), melding("Later uit", null)) : zetKeuze(it, "later", "Naar Later");
-  const weg = knop("Weg", null, "weg"); weg.onclick = () => zetKeuze(it, "weg", "Weg");
+  const kies = knop("Kies dit item", "hoofd", "kies"); kies.onclick = () => kiesItem(it, ingang);
+  const ster = knop(st === "ster" ? "Geen ster" : "★ Ster", null, "ster"); ster.onclick = () => st === "ster" ? (delete keuze[it.id], alles(), melding("Ster uit", null)) : zetKeuze(it, "ster", "★ Ster gezet", ingang);
+  const later = knop(st === "later" ? "Geen later" : "Later", null, "later"); later.onclick = () => st === "later" ? (delete keuze[it.id], alles(), melding("Later uit", null)) : zetKeuze(it, "later", "Naar Later", ingang);
+  const weg = knop("Weg", null, "weg"); weg.onclick = () => zetKeuze(it, "weg", "Weg", ingang);
   const meerK = knop("Meer ▾", null, "meer"); meerK.setAttribute("aria-expanded", "false");
   const meer = el("div", "meer"); meer.hidden = true;
-  for (const [n, w] of [["Bewaar in kennisdossier", "dossier"], ["Naar ander bord", "naar"], ["Uitwerken (fragment of zaak)", "uitwerken"]]) { const b = knop(n, "klein", w);
-    b.onclick = () => { meer.hidden = true; meerK.setAttribute("aria-expanded", "false"); melding(`${n}: gedaan (mockup)`, null); }; meer.append(b); }
-  meer.append(el("div", "info", "Meer informatie: " + (it.v ? "originele kop: " + it.v + " · " : "") + "bronnen: " + (it.b || []).join(", ") + (it.c ? " · cijfer: " + it.c : "")));
+  const extra = [["Bewaar in kennisdossier", "dossier"], ["Naar ander bord", "naar"], ["Uitwerken (fragment of zaak)", "uitwerken"]];
+  if (it.pod) extra.unshift([`▸ ${it.pod} hoofdstukken met tijdcodes`, "hoofdstukken"]);
+  for (const [n, w] of extra) { const b = knop(n, "klein", w);
+    b.onclick = () => { meer.hidden = true; meerK.setAttribute("aria-expanded", "false"); melding(`${n}: ${w === "hoofdstukken" ? "de bestaande podcastflow opent" : "gedaan"} (mockup)`, null); }; meer.append(b); }
+  meer.append(el("div", "info", "Meer informatie: " + (it.v ? (it.ingang === "input" ? "vertaling: " : "originele kop: ") + it.v + " · " : "") + "bronnen: " + (it.b || []).join(", ") + (it.s && WAAROM[it.t] ? " · " + it.s : "") + (it.c ? " · cijfer: " + it.c : "") + (it.intern ? " · " + it.intern : "")));
   meerK.onclick = () => { meer.hidden = !meer.hidden; meerK.setAttribute("aria-expanded", String(!meer.hidden)); };
   kn.append(kies, ster, later, weg, meerK);
   k.append(links, kn, meer);
   k.addEventListener("focus", () => { focusId = it.id; document.querySelectorAll(".kaart.focus").forEach((x) => x.classList.remove("focus")); k.classList.add("focus"); });
   return k;
 }
-document.addEventListener("keydown", (e) => {
-  if (schermNu !== "kiezen" || e.metaKey || e.ctrlKey || e.altKey) return;
+document.addEventListener("keydown", (e) => { // sneltoetsen in beide ingangen
+  if (!INGANGEN[schermNu] || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.target.closest && e.target.closest("input, textarea")) return;
   if (e.key === "z" || e.key === "Z") { e.preventDefault(); ongedaan(); return; }
-  const k = document.querySelector(`#s-kiezen .kaart[data-id="${focusId}"]`) || document.querySelector("#s-kiezen .kaart"); if (!k) return;
+  const sec = "#" + INGANGEN[schermNu].sectie;
+  const k = document.querySelector(`${sec} .kaart[data-id="${focusId}"]`) || document.querySelector(`${sec} .kaart`); if (!k) return;
   const w = { "1": "kies", "2": "ster", "3": "later", "4": "weg", "5": "meer" }[e.key]; if (!w) return;
   e.preventDefault(); focusId = k.dataset.id; k.querySelector(`[data-knop="${w}"]`).click();
-  const n = document.querySelector(`#s-kiezen .kaart[data-id="${focusId}"]`); if (n && w !== "meer") n.focus();
+  const n = document.querySelector(`${sec} .kaart[data-id="${focusId}"]`); if (n && w !== "meer") n.focus();
 });
 
 // ── 2 Uitvoering kiezen ──
 function tekenUitvoering() {
   const s = document.getElementById("s-uitvoering"); s.innerHTML = "";
   const lijst = dossiers.filter((d) => d.stap === 2);
-  s.append(el("p", "noot", "Alle gekozen dossiers in één venster. Per dossier een korte verkenning en een voorstel van minstens twee vormen. Voeg vormen toe, haal ze weg, of geef per vorm een eigen instructie. Vormen in stippellijn kan het board nog niet maken."));
-  if (!lijst.length) { s.append(el("div", "leeg", "Nog niets gekozen. Kies items in station 1, of typ een eigen onderwerp.")); return; }
+  // Eigen onderwerp staat hier, voor beide ingangen (TOEZICHT 28-11, OW-119807)
+  const eigen = el("form", "eigen"); eigen.id = "eigen-form";
+  const lab = el("label", null, "Eigen onderwerp"); lab.htmlFor = "eigen-invoer";
+  const inv = el("input"); inv.id = "eigen-invoer"; inv.placeholder = "Typ een onderwerp, bijvoorbeeld: AI in de zorg in 2027"; inv.autocomplete = "off";
+  const start = knop("Voeg toe als dossier", "hoofd", "eigen-kies"); start.type = "submit";
+  eigen.append(lab, inv, start);
+  eigen.onsubmit = (e) => { e.preventDefault(); const t = inv.value.trim(); if (!t) { inv.focus(); return; }
+    const d = nieuwDossier("Eigen invoer: " + t, "Eigen invoer", "Eigen onderwerp: de korte verkenning volgt na de eerste zoekronde.", ["Longread NL+EN", "LinkedIn-post / snippet"],
+      [t, `Wat “${onderwerpKort(t)}” betekent voor leiders`, `Wat Nederlandse organisaties leren van “${onderwerpKort(t)}”`]);
+    d.richting = [t]; alles(); melding(`Eigen onderwerp “${t.slice(0, 40)}” staat als dossier klaar`, () => { dossiers = dossiers.filter((x) => x !== d); alles(); }); };
+  s.append(eigen);
+  s.append(el("p", "noot", "Alle gekozen items uit Inspiratie en Input komen hier samen. Een gekozen item is de aanleiding; kies de richting, geef zo nodig een instructie en kies minstens twee vormen. Vormen in stippellijn kan het board nog niet maken."));
+  if (!lijst.length) { s.append(el("div", "leeg", "Nog niets gekozen. Kies een item in Inspiratie of Input, of typ hierboven een eigen onderwerp.")); return; }
   for (const d of lijst) s.append(dossierUitvoering(d));
 }
 function dossierUitvoering(d) {
   const v = el("article", "dos"); v.dataset.dossier = d.id;
-  v.append(el("h3", null, d.onderwerp), el("div", "noot", "Herkomst: " + d.herkomst));
+  const wt = werktitel(d);
+  const h = el("h3", "werktitel", wt || "Werktitel volgt uit de richting die je kiest"); if (!wt) h.classList.add("leegtitel"); v.append(h);
+  const al = el("div", "aanleiding"); al.append(el("b", null, "Aanleiding: "), document.createTextNode(d.aanleiding)); v.append(al, el("div", "noot", "Herkomst: " + d.herkomst));
   v.append(el("p", "verk", "Korte verkenning: " + d.waarom));
+  // Richard OW-119800: de aanleiding is vaak een idee voor een eigen artikel; daarom eerst de richting. 2-3 invalshoeken (één of meer), of zelf typen.
+  const rg = el("div", "vgroep richting"); rg.append(el("div", "vk", "Richting voor het onderzoek"));
+  const rc = el("div", "chips"); rc.setAttribute("role", "group"); rc.setAttribute("aria-label", "Richting voor het onderzoek");
+  for (const r of (d.richtingVoorstel || [])) { const c = el("button", "chip richtingkaart"); c.type = "button"; c.dataset.richting = r; c.textContent = r;
+    const aan = d.richting.includes(r); c.setAttribute("aria-pressed", String(aan));
+    c.onclick = () => { d.richting = aan ? d.richting.filter((x) => x !== r) : [...d.richting, r]; tekenUitvoering(); tellers(); const z = document.querySelector(`[data-dossier="${d.id}"] .chip[data-richting="${CSS.escape(r)}"]`); if (z) z.focus(); };
+    rc.append(c); }
+  rg.append(rc);
+  const eid = "er-" + d.id; const el2 = el("label", "noot", "Of typ je eigen richting"); el2.htmlFor = eid;
+  const ei = el("input", "eigenrichting"); ei.id = eid; ei.dataset.eigenrichting = "1"; ei.maxLength = 200; ei.value = d.eigenRichting || ""; ei.placeholder = "Bijvoorbeeld: wat dit betekent voor de zorg in Nederland";
+  ei.onchange = () => { d.eigenRichting = ei.value; tekenUitvoering(); };
+  rg.append(el2, ei); v.append(rg);
   // Richard OW-119790: één instructie voor het onderzoek, voor alle vormen. In de bouw = het bestaande veld 'richting'
   // (productie/fabriek/vrije_opdracht.py schoon_richting, MAX_RICHTING 500; onderzoek_v2 leest het als richting).
   const gi = el("div", "instr globaal"); const gid = "oi-" + d.id; const gl = el("label", null, "Instructie voor het onderzoek (geldt voor alle vormen)"); gl.htmlFor = gid;
@@ -408,7 +498,7 @@ function dossierUitvoering(d) {
   const ac = el("div", "acties");
   // Richard OW-119713: "Er zijn altijd meerdere vormen. Nooit 1 vorm": starten kan pas vanaf 2 vormen (× op het bord mag later tot 1)
   const go = knop(`Start onderzoek (${d.vormen.length} ${d.vormen.length === 1 ? "vorm" : "vormen"})`, "hoofd", "start-onderzoek"); go.disabled = d.vormen.length < 2;
-  go.onclick = () => { if (d.vormen.length < 2) return; d.stap = 3; d.status = "gemaakt"; alles(); melding(`Onderzoek gestart voor “${d.onderwerp.slice(0, 40)}”${(d.onderzoekInstructie || "").trim() ? ", met jouw instructie" : ""}`, () => { d.stap = 2; d.status = "jou"; alles(); }); };
+  go.onclick = () => { if (d.vormen.length < 2) return; d.werktitel = d.werktitel || werktitel(d) || d.aanleiding; d.stap = 3; d.status = "gemaakt"; alles(); melding(`Onderzoek gestart voor “${d.werktitel.slice(0, 40)}”${(d.onderzoekInstructie || "").trim() ? ", met jouw instructie" : ""}`, () => { d.stap = 2; d.status = "jou"; alles(); }); };
   const weg = knop("Dossier weg", null, "dossier-weg"); weg.onclick = () => { const i = dossiers.indexOf(d); dossiers.splice(i, 1); alles(); melding("Dossier weg", () => { dossiers.splice(i, 0, d); alles(); }); };
   ac.append(go, weg, el("span", "noot min2", d.vormen.length < 2 ? "Kies minstens 2 vormen" : ""));
   v.append(ac); return v;
@@ -421,7 +511,7 @@ function tekenBord() {
   const bord = el("div", "bord");
   STATIONS.forEach((naam, n) => { const kol = el("div", "kol"); kol.dataset.station = n + 1; kol.append(el("h3", null, `${n + 1} ${naam}`));
     if (n === 0) { const open = BRONNEN.filter((it) => !keuze[it.id]).length; const b = el("div", "bk"); b.append(el("div", "t", `${open} kaarten om te kiezen`), el("span", "st jou", "Wacht op jou"));
-      const ga = knop("Naar Kiezen", "klein", "naar-kiezen"); ga.onclick = () => toon("kiezen"); b.append(el("div", "acties")); b.lastChild.append(ga); kol.append(b); }
+      const ga = knop("Naar Input", "klein", "naar-kiezen"); ga.onclick = () => toon("input"); b.append(el("div", "acties")); b.lastChild.append(ga); kol.append(b); }
     for (const d of dossiers.filter((x) => x.stap === n + 1)) kol.append(bordKaart(d));
     if (n > 0 && !dossiers.some((x) => x.stap === n + 1)) kol.append(el("div", "leeg", "—"));
     bord.append(kol); });
@@ -429,14 +519,17 @@ function tekenBord() {
 }
 function bordKaart(d) {
   const b = el("div", "bk"); b.dataset.dossier = d.id;
-  b.append(el("div", "t", d.onderwerp), el("div", "meta", d.herkomst + " · stap " + d.stap + ": " + STATIONS[d.stap - 1]));
+  b.append(el("div", "t", d.werktitel || werktitel(d) || d.aanleiding), el("div", "meta", d.herkomst + " · stap " + d.stap + ": " + STATIONS[d.stap - 1]));
+  b.append(el("div", "extra aanl", "Aanleiding: " + d.aanleiding));
+  const rich = [...(d.richting || []), ...((d.eigenRichting || "").trim() ? [d.eigenRichting.trim()] : [])];
+  if (rich.length) b.append(el("div", "extra richt", "Richting: " + rich.join(" · ")));
   b.append(el("span", "st " + d.status, d.status === "jou" ? "Wacht op jou" : "Wordt gemaakt"));
   const ul = el("ul", "items");
   for (const naam of d.vormen) { const li = el("li"); li.append(el("span", null, naam)); const x = el("button", null, "×"); x.type = "button"; x.dataset.knop = "item-weg"; x.dataset.vorm = naam;
     x.setAttribute("aria-label", `${naam} uit dit dossier`);
     x.onclick = () => { const oud = [...d.vormen]; d.vormen = d.vormen.filter((y) => y !== naam); if (naam === "Longread NL+EN") d.vormen = d.vormen.filter((y) => y !== "Nieuwsbrief");
       let i = -1; if (!d.vormen.length) { i = dossiers.indexOf(d); dossiers.splice(i, 1); }
-      alles(); melding(d.vormen.length ? `${naam} uit “${d.onderwerp.slice(0, 30)}”; de rest gaat door` : `Laatste item weg: dossier weg`, () => { d.vormen = oud; if (i >= 0) dossiers.splice(i, 0, d); alles(); }); };
+      alles(); melding(d.vormen.length ? `${naam} uit “${(d.werktitel || d.aanleiding).slice(0, 30)}”; de rest gaat door` : `Laatste item weg: dossier weg`, () => { d.vormen = oud; if (i >= 0) dossiers.splice(i, 0, d); alles(); }); };
     li.append(x); ul.append(li); }
   b.append(ul);
   const ac = el("div", "acties");
@@ -474,15 +567,15 @@ function bordKaart(d) {
 function tellers() {
   const jou = dossiers.filter((d) => d.status === "jou").length, open = BRONNEN.filter((it) => !keuze[it.id]).length, uit = dossiers.filter((d) => d.stap === 2).length;
   document.getElementById("wachtteller").textContent = `Wacht op jou: ${jou}`;
-  document.getElementById("wachtuitleg").textContent = `dossiers die op jouw keuze wachten · plus ${open} kaarten in Kiezen`;
+  document.getElementById("wachtuitleg").textContent = `dossiers die op jouw keuze wachten · plus ${open} kaarten in Inspiratie en Input`;
   const t = document.getElementById("tel-uitvoering"); t.hidden = !uit; t.textContent = uit;
 }
-function alles() { tellers(); tekenKiezen(); tekenUitvoering(); tekenBord(); }
+function alles() { tellers(); tekenIngang("inspiratie"); tekenIngang("input"); tekenUitvoering(); tekenBord(); }
 function toon(scherm) { schermNu = scherm;
   document.querySelectorAll(".stations button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.scherm === scherm)));
-  for (const id of ["kiezen", "uitvoering", "bord"]) document.getElementById("s-" + id).hidden = id !== scherm; }
+  for (const id of ["inspiratie", "input", "uitvoering", "bord"]) document.getElementById("s-" + id).hidden = id !== scherm; }
 document.querySelectorAll(".stations button").forEach((b) => b.onclick = () => toon(b.dataset.scherm));
-alles();
+Object.assign(keuze, keuzeStart); alles();
 </script>
 </body>
 </html>
