@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Contentflow mockup</title>
+<style>
+:root{--bg:#f4f5f1;--vlak:#fff;--inkt:#1d2320;--zacht:#5f6964;--lijn:#e1e4dd;--accent:#1f5d46;--accent-zacht:#e3efe8;--geel:#fbf3d8;--oranje:#9a5b12;--oranje-zacht:#fbecd9}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#151816;--vlak:#1e2220;--inkt:#e8ece9;--zacht:#a3ada8;--lijn:#2e3431;--accent:#6fc19c;--accent-zacht:#203a2f;--geel:#3a3420;--oranje:#e8b273;--oranje-zacht:#3a2c1b}}
+:root[data-theme="dark"]{--bg:#151816;--vlak:#1e2220;--inkt:#e8ece9;--zacht:#a3ada8;--lijn:#2e3431;--accent:#6fc19c;--accent-zacht:#203a2f;--geel:#3a3420;--oranje:#e8b273;--oranje-zacht:#3a2c1b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--inkt);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
+.kader{max-width:1280px;margin:0 auto;padding:20px 16px 90px}
+h1{font-size:24px;margin:4px 0 2px}
+h2{font-size:17px;margin:18px 0 8px}
+.noot{color:var(--zacht);font-size:13px}
+.mockbalk{background:var(--geel);border-radius:8px;padding:8px 12px;font-size:13px;margin:10px 0 12px}
+.mockbalk p{margin:6px 0}
+.balk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 4px}
+.wacht{background:var(--oranje-zacht);color:var(--oranje);border-radius:99px;padding:4px 12px;font-weight:700;font-size:14px}
+.stations{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--lijn);margin:10px 0 14px;position:sticky;top:0;background:var(--bg);z-index:5;padding-top:6px}
+.stations button{border:0;background:none;padding:9px 10px;font:inherit;font-weight:600;color:var(--zacht);border-bottom:3px solid transparent;cursor:pointer}
+.stations button[aria-selected=true]{color:var(--inkt);border-color:var(--accent)}
+.stations .tel{font-size:12px;font-weight:700;background:var(--oranje-zacht);color:var(--oranje);border-radius:99px;padding:0 6px;margin-left:4px}
+.k{border:1px solid var(--lijn);background:var(--vlak);color:var(--inkt);border-radius:8px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;max-width:100%}
+.k:hover{border-color:var(--accent)}
+.k.hoofd{background:var(--accent);border-color:var(--accent);color:#fff}
+.k[aria-pressed=true]{background:var(--accent-zacht);border-color:var(--accent)}
+.k:disabled{opacity:.45;cursor:not-allowed}
+.k.klein{font-size:12px;padding:3px 8px}
+.k:focus-visible,.chip:focus-visible,.stations button:focus-visible,.kaart:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.eigen{display:flex;flex-wrap:wrap;gap:8px;background:var(--vlak);border:1px solid var(--lijn);border-radius:12px;padding:10px 12px;margin:0 0 12px;align-items:center}
+.eigen label{font-weight:600;font-size:14px}
+.eigen input{flex:1 1 220px;min-width:0;border:1px solid var(--lijn);border-radius:8px;padding:7px 10px;font:inherit;background:var(--bg);color:var(--inkt)}
+.teller{display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;margin:0 0 10px;font-size:14px}
+.teller b{font-size:18px}
+.bronnen{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.bronnen button{border:1px solid var(--lijn);background:var(--vlak);border-radius:99px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer;color:var(--inkt)}
+.bronnen button[aria-selected=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.groep{background:var(--vlak);border:1px solid var(--lijn);border-radius:12px;margin:0 0 12px}
+.gkop{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:9px 12px}
+.gkop h3{font-size:13px;letter-spacing:.06em;text-transform:uppercase;margin:0;color:var(--zacht)}
+.gkop .geheel{margin-left:auto;display:flex;flex-wrap:wrap;gap:4px}
+.gkop .geheel .k{font-size:11.5px;padding:2px 8px;border-color:transparent;background:none;color:var(--zacht)}
+.dicht .rijen{display:none}
+.kaart{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 12px;border-top:1px solid var(--lijn)}
+.kaart.weg{display:none}
+.kaart.focus{box-shadow:inset 3px 0 0 var(--accent)}
+.kaart .t{font-weight:600;overflow-wrap:anywhere}
+.kaart .meta,.kaart .waarom{font-size:13px;color:var(--zacht);overflow-wrap:anywhere}
+.kaart .waarom{color:var(--accent)}
+.knoppen{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.meer{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;padding:6px 0 2px;border-top:1px dashed var(--lijn);min-width:0}
+.meer[hidden]{display:none}
+.meer .info{flex-basis:100%;font-size:12.5px;color:var(--zacht)}
+.dos{background:var(--vlak);border:1px solid var(--lijn);border-radius:12px;padding:12px;margin:0 0 12px;min-width:0}
+.dos h3{margin:0 0 2px;font-size:16px;overflow-wrap:anywhere}
+.verk{font-size:13.5px;margin:6px 0}
+.vgroep{margin:8px 0 2px;min-width:0}
+.vgroep .vk{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--zacht);margin-bottom:4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.chip{border:1px solid var(--lijn);background:var(--vlak);color:var(--inkt);border-radius:99px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;max-width:100%;white-space:normal;text-align:left}
+.chip[aria-pressed=true]{background:var(--accent-zacht);border-color:var(--accent);font-weight:600}
+.chip[aria-pressed=true]::before{content:"✓ "}
+.chip:disabled{color:var(--zacht);cursor:not-allowed;border-style:dashed}
+.chip .tag{font-size:10.5px;margin-left:6px;color:var(--zacht)}
+.instr{display:grid;gap:6px;margin:8px 0}
+.instr label{font-size:12.5px;color:var(--zacht)}
+.instr textarea{width:100%;min-height:34px;border:1px solid var(--lijn);border-radius:8px;padding:6px 8px;font:inherit;font-size:13px;background:var(--bg);color:var(--inkt);resize:vertical}
+.acties{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.bord{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.kol{background:var(--vlak);border:1px solid var(--lijn);border-radius:12px;padding:8px;min-width:0}
+.kol h3{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--zacht);margin:2px 2px 8px}
+.bk{border:1px solid var(--lijn);border-radius:10px;padding:8px;margin:0 0 8px;background:var(--bg);min-width:0}
+.bk .t{font-weight:600;font-size:13.5px;overflow-wrap:anywhere}
+.bk .meta{font-size:12px;color:var(--zacht);overflow-wrap:anywhere}
+.st{display:inline-block;font-size:11.5px;font-weight:700;border-radius:99px;padding:1px 8px;margin:4px 0}
+.st.jou{background:var(--oranje-zacht);color:var(--oranje)}
+.st.gemaakt{background:var(--accent-zacht);color:var(--accent)}
+.items{list-style:none;margin:4px 0;padding:0;display:flex;flex-wrap:wrap;gap:4px}
+.items li{display:flex;align-items:center;gap:2px;border:1px solid var(--lijn);border-radius:99px;padding:1px 2px 1px 8px;font-size:12px;background:var(--vlak);max-width:100%}
+.items li span{overflow-wrap:anywhere}
+.items li button{border:0;background:none;cursor:pointer;color:var(--zacht);font-size:13px;padding:2px 6px;border-radius:99px}
+.items li button:hover{color:var(--inkt);background:var(--accent-zacht)}
+.bk .acties{gap:4px;margin-top:4px}
+.bk a{color:var(--accent)}
+.extra{font-size:12px;margin-top:4px}
+table{border-collapse:collapse;width:100%;font-size:13px;background:var(--vlak)}
+th,td{border:1px solid var(--lijn);padding:6px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+th{background:var(--accent-zacht)}
+.tabelvak{overflow-x:auto;max-width:100%}
+.melding{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--inkt);color:var(--vlak);padding:8px 14px;border-radius:8px;font-size:13px;display:none;gap:10px;align-items:center;max-width:calc(100vw - 32px);z-index:20}
+.melding{pointer-events:none}
+.melding button{pointer-events:auto;background:none;border:1px solid var(--vlak);color:var(--vlak);border-radius:6px;padding:2px 8px;cursor:pointer}
+.leeg{font-size:13px;color:var(--zacht);padding:6px 2px}
+@media (max-width:1100px){.bord{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:720px){.kaart{grid-template-columns:minmax(0,1fr)}.knoppen{justify-content:flex-start}.bord{grid-template-columns:minmax(0,1fr)}.gkop .geheel{margin-left:0}}
+</style>
+</head>
+<body>
+<div class="kader">
+  <h1>Contentflow</h1>
+  <div class="noot">Mockup op echte data van 28-11 (studio2, alleen lezend). Geen persoonsnamen. Niets wordt opgeslagen of verstuurd.</div>
+  <details class="mockbalk"><summary><b>Mockup, niet live</b>: zo loopt de flow</summary>
+    <p>Per onderwerp één <b>dossier</b> met daarin de items (artikel, social, video …). Zes stations: 1 Kiezen · 2 Uitvoering kiezen · 3 Onderzoek · 4 Tekst · 5 Creative · 6 Publiceren en meten. Het bord toont elk dossier in zijn huidige station.</p>
+    <p><b>Onderzoek</b> (station 3) en <b>Tekst</b> (station 4) zijn de bestaande pagina's, ongewijzigd: deze mockup linkt er alleen naar. Creative en Publiceren tonen nog alleen een status.</p>
+    <p>Sneltoetsen in Kiezen: 1 Kies dit item · 2 Ster · 3 Later · 4 Weg · 5 Meer · Z Ongedaan. Na een keuze springt de focus naar de volgende kaart.</p>
+  </details>
+  <div class="balk"><span class="wacht" id="wachtteller" role="status">Wacht op jou: 0</span><span class="noot" id="wachtuitleg"></span></div>
+  <nav class="stations" role="tablist" aria-label="Stations">
+    <button role="tab" data-scherm="kiezen" aria-selected="true">1 Kiezen</button>
+    <button role="tab" data-scherm="uitvoering" aria-selected="false">2 Uitvoering kiezen<span class="tel" id="tel-uitvoering" hidden></span></button>
+    <button role="tab" data-scherm="bord" aria-selected="false">Bord: alle dossiers</button>
+    <button role="tab" data-scherm="kaart" aria-selected="false">Knoppenkaart</button>
+  </nav>
+  <section id="s-kiezen"></section>
+  <section id="s-uitvoering" hidden></section>
+  <section id="s-bord" hidden></section>
+  <section id="s-kaart" hidden></section>
+</div>
+<div class="melding" id="melding" role="status"><span id="meldtekst"></span><button id="ongedaan" type="button">Ongedaan</button></div>
+<script>
+const WAAROM = {
+ "SAP schrapt naar verwachting meer dan 10.000 banen bij AI-reorganisatie": "Een groot softwarebedrijf herschikt zijn organisatie rond AI: concreet voorbeeld van hoe de organisatie van de toekomst eruitziet.",
+ "AI verschuift van pilots naar het organogram": "Laat zien dat AI niet meer een proef is maar een plek krijgt in de structuur van de organisatie.",
+ "Van 70 naar 450 agent-gebruikers: elke afdeling een directeur als AI-sponsor": "Een case van opschalen per afdeling, met eigenaarschap bij de top: precies de vraag hoe je je organisatie inricht.",
+ "Engineers worden bij een AI-lab anders gepromoveerd door AI": "Promotie en loopbaan veranderen mee: de organisatie van de toekomst raakt ook HR en beoordeling.",
+ "AI-gebruik bij Nederlandse bedrijven ruim verdubbeld, sterkste groei in het mkb": "Een Nederlands cijfer dat laat zien hoe snel organisaties hier AI in hun werk opnemen.",
+ "Hoe AI werk in India herindeelt: een takenkader voor aanvulling, verdringing en nieuw werk": "Een kader om per taak te bepalen wat AI aanvult of vervangt: bruikbaar om werk in een organisatie opnieuw te ordenen.",
+ "Het abonnement van 20 dollar is niet het dure deel; het herstelwerk wel": "Tegengeluid: de echte kosten zitten in herstelwerk, niet in de licentie; nuchter voor wie de organisatie ombouwt.",
+ "Google dwingt AI-agents vanaf 1 februari 2027 via MCP-servers voor Workspace": "Een harde datum die IT- en werkafspraken raakt: transformatie wordt hier opgelegd door een leverancier.",
+ "Mkb-bedrijven maken inhaalslag met AI": "De transformatie is niet alleen iets van grote bedrijven; het mkb haalt in.",
+ "Hoe een sales-softwarebedrijf commerciële AI-agents bouwt": "Een case uit de praktijk: hoe een commerciële afdeling concreet met agents gaat werken.",
+ "Studenten TU Delft zetten AI in tegen de woningnood": "Een Nederlands voorbeeld van AI voor een maatschappelijk vraagstuk, buiten het bedrijfsleven.",
+ "CBS: bedrijven gebruiken veel meer AI dan vorig jaar": "Het tempo van de transformatie in één cijfer, van een officiële bron.",
+ "Waarom AI-championprogramma's vastlopen: agents bouwen blijft bijzaak": "Waarom interne AI-programma's stranden: herkenbaar voor iedereen die een transformatie trekt.",
+ "De AI-leider ziet de waarde, iemand anders heeft het budget": "Tegengeluid: transformatie loopt vast op wie beslist over geld, niet op de techniek.",
+ "Niet het aantal agents telt, maar hoeveel menselijke aandacht elk besluit kost": "Verschuift de leiderschapsvraag van meer AI naar waar menselijke aandacht en oordeel nodig blijven.",
+ "AI schrijft het statusrapport; de middenmanager neemt nog steeds het besluit": "Wat blijft de rol van de leidinggevende als AI het rapporteren overneemt: de kern van leiderschap in het AI-tijdperk.",
+ "Vier gewoonten van leiders die goed met technologie omgaan": "Concrete gewoonten van leiders die technologie goed inzetten: direct bruikbaar in een lezing over leiderschap.",
+ "Leiders die AI pushen, geven werknemers het gevoel bekeken te worden": "Laat de keerzijde van AI-leiderschap zien: hoe medewerkers druk en controle ervaren.",
+ "Wanneer AI niet moet beslissen: genoeg bewijs en stabiele besluiten bij geautomatiseerde sollicitaties": "Onderzoek naar de grens van wat je aan AI overlaat: een leiderschapsvraag over verantwoordelijkheid.",
+ "Controle verslechtert onder druk: automation bias bij veel agents": "Tegengeluid: onder druk vertrouwen mensen te snel op AI; een waarschuwing voor leiders."
+};
+const LEZING = {org: "De organisatie van de toekomst", lead: "Leiderschap in het AI-tijdperk", rev: "AI-revolutie"};
+// Kernthema's: echte kandidaten van nacht 27→28-11 (themaronde, na het openen) en verse X-posts van 28-11; titels NL, zonder namen.
+const KERN = {
+  "Organisatie van de toekomst": {aantal: 10, lezing: "org", secties: {
+    "Trends en ontwikkelingen": [
+      {t: "SAP schrapt naar verwachting meer dan 10.000 banen bij AI-reorganisatie", v: "SAP reportedly plans to lay off 10,000+ employees amid AI push", b: ["siliconangle.com", "bloomberg.com", "theregister.com", "reuters.com"], d: "26-11"},
+      {t: "AI verschuift van pilots naar het organogram", v: "Why AI Is Moving From Pilots to Org Charts", b: ["medium.com"], d: "27-11"}],
+    "Cases: wie doet het al": [
+      {t: "Van 70 naar 450 agent-gebruikers: elke afdeling een directeur als AI-sponsor", x: 1, b: ["x.com"], d: "28-11"},
+      {t: "Engineers worden bij een AI-lab anders gepromoveerd door AI", v: "AI is changing how engineers get promoted", b: ["businessinsider.com"], d: "26-11"}],
+    "Cijfers die ertoe doen": [
+      {t: "AI-gebruik bij Nederlandse bedrijven ruim verdubbeld, sterkste groei in het mkb", b: ["cbs.nl", "nltimes.nl", "nu.nl"], d: "26-11", c: "CBS"}],
+    "Onderzoek en rapporten": [
+      {t: "Hoe AI werk in India herindeelt: een takenkader voor aanvulling, verdringing en nieuw werk", v: "How AI Is Reconfiguring Work in India: A Task-Based Framework", b: ["arxiv.org"], d: "25-11"}],
+    "Tegengeluid of risico": [
+      {t: "Het abonnement van 20 dollar is niet het dure deel; het herstelwerk wel", v: "The $20 AI Subscription Isn’t the Expensive Part. Your Rework Is.", b: ["hbr.org"], d: "27-11"}]}},
+  "Transformatie": {aantal: 12, lezing: "org", secties: {
+    "Trends en ontwikkelingen": [
+      {t: "Google dwingt AI-agents vanaf 1 februari 2027 via MCP-servers voor Workspace", x: 1, b: ["x.com"], d: "28-11"},
+      {t: "Mkb-bedrijven maken inhaalslag met AI", b: ["mtsprout.nl"], d: "27-11"}],
+    "Cases: wie doet het al": [
+      {t: "Hoe een sales-softwarebedrijf commerciële AI-agents bouwt", v: "How Clay Builds GTM Agents", b: ["latent.space"], d: "26-11"},
+      {t: "Studenten TU Delft zetten AI in tegen de woningnood", b: ["delta.tudelft.nl"], d: "27-11"}],
+    "Cijfers die ertoe doen": [
+      {t: "CBS: bedrijven gebruiken veel meer AI dan vorig jaar", b: ["cbs.nl"], d: "26-11", c: "CBS"}],
+    "Onderzoek en rapporten": [
+      {t: "Waarom AI-championprogramma's vastlopen: agents bouwen blijft bijzaak", x: 1, b: ["x.com"], d: "28-11"}],
+    "Tegengeluid of risico": [
+      {t: "De AI-leider ziet de waarde, iemand anders heeft het budget", v: "Your AI Leader Can See the Value. Someone Else Holds the Budget.", b: ["hbr.org"], d: "27-11"}]}},
+  "Toekomst van leiderschap": {aantal: 12, lezing: "lead", secties: {
+    "Trends en ontwikkelingen": [
+      {t: "Niet het aantal agents telt, maar hoeveel menselijke aandacht elk besluit kost", x: 1, b: ["x.com"], d: "28-11"},
+      {t: "AI schrijft het statusrapport; de middenmanager neemt nog steeds het besluit", v: "AI Can Write the Status Report. Middle Managers Still Own the Call.", b: ["hbr.org"], d: "27-11"}],
+    "Cases: wie doet het al": [
+      {t: "Vier gewoonten van leiders die goed met technologie omgaan", v: "Four Habits of Tech-Savvy Leaders", b: ["hbr.org"], d: "26-11"}],
+    "Cijfers die ertoe doen": [
+      {t: "Leiders die AI pushen, geven werknemers het gevoel bekeken te worden", v: "Leaders pushing AI can make workers feel watched", b: ["anthropic.com", "axios.com"], d: "27-11", c: "onderzoek"}],
+    "Onderzoek en rapporten": [
+      {t: "Wanneer AI niet moet beslissen: genoeg bewijs en stabiele besluiten bij geautomatiseerde sollicitaties", v: "When AI Should Not Decide: Evidence Sufficiency and Decision Stability", b: ["arxiv.org"], d: "26-11"}],
+    "Tegengeluid of risico": [
+      {t: "Controle verslechtert onder druk: automation bias bij veel agents", x: 1, b: ["x.com"], d: "28-11"}]}}
+};
+const ACTUEEL = [
+  {kop: "Trending social", tel: 10, rijen: [
+    {t: "Google dwingt AI-agents vanaf 1 februari 2027 via MCP-servers voor Workspace", x: 1, b: ["x.com"], d: "28-11"},
+    {t: "Britse restaurants overspoeld door AI-agents die tafels reserveren", x: 1, b: ["x.com"], d: "28-11"},
+    {t: "Hackathon: zes aanvallen op AI-agents met geldtoegang, niets gestolen", x: 1, b: ["x.com"], d: "28-11"},
+    {t: "Nederlandse bedrijven gebruiken twee keer zo veel AI, vooral het mkb", v: "Dutch businesses' AI use doubled this year, especially among SMEs", b: ["nltimes.nl"], d: "26-11", s: "Reddit · 45 reacties"},
+    {t: "Banken willen van hun AI-schulden af", v: "Banks look to dump AI debt", b: ["finance.yahoo.com"], d: "27-11", s: "Reddit · 360 reacties"}]},
+  {kop: "Actualiteit vandaag · AI-agents voeren aanvallen op vitale infrastructuur uit", tel: 3, rijen: [
+    {t: "AI-hackers slaan toe: twee van de drie aanvallen op vitale infrastructuur geslaagd", b: ["ncsc.admin.ch", "cybersecasia.net", "therecord.media", "bleepingcomputer.com", "wired.com"], d: "24-11"},
+    {t: "Als hacken spotgoedkoop wordt, is dan elke organisatie een doelwit?", b: ["cybersecasia.net"], d: "24-11"},
+    {t: "Mag een AI-agent de sleutels van je bedrijf hebben?", b: ["therecord.media"], d: "24-11"}]},
+  {kop: "Actualiteit vandaag · AI kraakt een raadsel van 170 jaar", tel: 2, rijen: [
+    {t: "AI kraakt raadsel van 170 jaar, maar niemand snapt het bewijs", b: ["quantamagazine.org", "nature.com"], d: "26-11"},
+    {t: "Moeten we kennis vertrouwen die geen mens meer kan volgen?", b: ["quantamagazine.org"], d: "26-11"}]},
+  {kop: "Tegengeluid", tel: 3, rijen: [
+    {t: "Een indrukwekkende robotdemo is nog geen bruikbare collega", b: ["arstechnica.com", "medium.com"], d: "25-11"},
+    {t: "Vertrouw AI-bedrijven niet op hun eigen veiligheidsbeloftes", b: ["futurism.com", "forbes.com"], d: "22-11"},
+    {t: "Meer AI-nieuws is nog geen vooruitgang", b: ["latent.space", "aiadvances.org"], d: "20-11"}]}
+];
+const VERDIEPING = [
+  {kop: "Sector · Logistiek", tel: 3, rijen: [
+    {t: "AI-toeleveringsketen: goedkope inferentiediensten lekken geheimen", v: "AI supply chain: Low-cost inference services steal secrets", b: ["heise.de"], d: "27-11"},
+    {t: "Robotmagazijn met autonome robots bij een industriële klant in Neurenberg", v: "Skypod Robot Warehouse at Siemens", b: ["all-about-industries.com"], d: "27-11"},
+    {t: "Haven verwacht papieren verlies van 147,9 miljoen ringgit op AI-fondsen", v: "Bintulu Port expects RM147.9 million paper loss", b: ["theedgemalaysia.com"], d: "26-11"}]},
+  {kop: "Opvallend", tel: 3, rijen: [
+    {t: "Zwitsers cybercentrum meldt eerste bevestigde aanvallen met hulp van AI-agents", b: ["cybersecasia.net"], d: "24-11"},
+    {t: "Tidal verbiedt volledig AI-gegenereerde muziek en verwijdert die nummers", b: ["hollywoodreporter.com"], d: "24-11"},
+    {t: "Onbevoegde partij downloadde opgeslagen promptvoorbeelden van een inferentiedienst", b: ["shattered.io"], d: "21-11"}]}
+];
+
+const ONDERZOEK_URL = "https://rvanhooijdonk-png.github.io/blog-voorstellen/ai-trends-2027/";
+const ARTIKEL_URL = "https://rvanhooijdonk-png.github.io/blog-voorstellen/ai-trends-2027/artikel/";
+const WERKPLEK_URL = "http://127.0.0.1:8812/module-werkplek-v2.html";
+// De 12 vormen in 4 groepen (Richard OW-119713). kan = het board maakt hem nu (LIJNEN in keten/publishing/api.py); de rest is niet kiesbaar.
+const VORMEN = [
+  ["Schrijven", [["Longread NL+EN", true], ["Nieuwsbrief", true, "alleen met een artikel erbij"], ["E-book", false]]],
+  ["Social en beeld", [["LinkedIn-post / snippet", true], ["LinkedIn-carrousel", false], ["Infographic", false], ["Statistiek / grafiek", false], ["Quotekaart", false]]],
+  ["Video en audio", [["Video / animatie", true], ["Korte video", false], ["Podcast / audio", false]]],
+  ["Spreken", [["Keynote / slides", true]]]];
+const KIESBAAR = VORMEN.flatMap(([, v]) => v.filter((x) => x[1]).map((x) => x[0]));
+const STATIONS = ["Kiezen", "Uitvoering kiezen", "Onderzoek", "Tekst", "Creative", "Publiceren en meten"];
+const el = (tag, cls, tekst) => { const e = document.createElement(tag); if (cls) e.className = cls; if (tekst != null) e.textContent = tekst; return e; };
+const knop = (tekst, cls, knp) => { const b = el("button", "k" + (cls ? " " + cls : ""), tekst); b.type = "button"; if (knp) b.dataset.knop = knp; return b; };
+const sleutel = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40);
+
+// ── staat (alleen in deze pagina) ──
+let dossiers = [{ id: "d-ai-trends-2027", onderwerp: "AI-trends voor 2027: top 30", herkomst: "Onderzoek (drie onderzoekers)", vormen: ["Longread NL+EN", "Nieuwsbrief"],
+  instructie: {}, stap: 4, status: "jou", waarom: "Bestaand dossier: het onderzoek is gekozen, de artikeltekst wacht op jouw akkoord." }];
+const keuze = {}; // kaart-id -> 'gekozen' | 'ster' | 'later' | 'weg'
+let laatste = null, focusId = null, schermNu = "kiezen";
+const ZICHT_MAX = 50;
+
+function melding(tekst, ongedaan) {
+  const m = document.getElementById("melding"); document.getElementById("meldtekst").textContent = tekst; m.style.display = "flex";
+  document.getElementById("ongedaan").hidden = !ongedaan; laatste = ongedaan; clearTimeout(m._t);
+  m._t = setTimeout(() => { m.style.display = "none"; laatste = null; }, 6000);
+}
+function ongedaan() { if (laatste) { const f = laatste; laatste = null; f(); } document.getElementById("melding").style.display = "none"; }
+document.getElementById("ongedaan").onclick = ongedaan;
+
+// ── bronkaarten voor Kiezen (echte items van 28-11) ──
+const BRONNEN = [];
+for (const [tab, k] of Object.entries(KERN)) for (const [sectie, items] of Object.entries(k.secties)) items.forEach((it) => BRONNEN.push({ ...it, bron: "Kernthema's", groep: tab + " · " + sectie }));
+for (const bl of ACTUEEL) bl.rijen.forEach((it) => BRONNEN.push({ ...it, bron: "Actueel", groep: bl.kop }));
+for (const bl of VERDIEPING) bl.rijen.forEach((it) => BRONNEN.push({ ...it, bron: "Verdieping", groep: bl.kop }));
+BRONNEN.forEach((it, n) => { it.id = "k" + n + "-" + sleutel(it.t); });
+const BRONTABS = ["Alles", "Kernthema's", "Actueel", "Verdieping", "Triage", "Papers", "Nieuwsbrieven", "Podcasts & YouTube", "Instapaper", "Ster", "Later"];
+const ZONDER_MOCKDATA = { "Triage": "Triage 1 en Stack", "Papers": "Papers (met abstract onder Meer)", "Nieuwsbrieven": "Nieuwsbrieven (vinkje per zaak, Kies = Uitwerken)",
+  "Podcasts & YouTube": "Podcasts & YouTube, met hoofdstukken en tijdcodes per fragment", "Instapaper": "Instapaper (alleen eigen, al gekozen materiaal)" };
+let bronTab = "Alles", alleenEigen = false;
+const STARTAANTAL = BRONNEN.length;
+
+function voorstel(it) { // altijd minstens 2 vormen, nooit 1
+  const s = (it.groep || "") + " " + (it.c ? "cijfer" : "");
+  if (/Cases/.test(s)) return ["Longread NL+EN", "Keynote / slides"];
+  if (/cijfer|Cijfers/.test(s)) return ["Longread NL+EN", "LinkedIn-post / snippet"];
+  if (/Tegengeluid|risico/i.test(s)) return ["Longread NL+EN", "LinkedIn-post / snippet"];
+  if (it.x) return ["LinkedIn-post / snippet", "Video / animatie"];
+  return ["Longread NL+EN", "Nieuwsbrief"];
+}
+function nieuwDossier(onderwerp, herkomst, waarom, vormen) {
+  const d = { id: "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), onderwerp, herkomst, waarom, vormen: [...vormen], instructie: {}, stap: 2, status: "jou", voorstel: [...vormen] };
+  dossiers.push(d); return d;
+}
+function zichtbareBronnen() {
+  return BRONNEN.filter((it) => !keuze[it.id] && (bronTab === "Alles" || it.bron === bronTab) && (!alleenEigen || it.eigen));
+}
+function kiesItem(it) {
+  const d = nieuwDossier(it.t, it.bron + " · " + (it.b || []).slice(0, 2).join(", "), WAAROM[it.t] || "Verkenning volgt na de eerste zoekronde.", voorstel(it));
+  keuze[it.id] = "gekozen"; volgende(it.id); alles();
+  melding(`Gekozen: “${it.t.slice(0, 48)}…” staat in Uitvoering kiezen`, () => { delete keuze[it.id]; dossiers = dossiers.filter((x) => x !== d); alles(); });
+}
+function zetKeuze(it, w, tekst) {
+  keuze[it.id] = w; volgende(it.id); alles(); melding(tekst, () => { delete keuze[it.id]; alles(); });
+}
+function volgende(id) { const z = zichtbareBronnen(); const n = z.findIndex((x) => x.id === id); focusId = (z[n + 1] || z[n - 1] || {}).id || null; }
+
+// ── 1 Kiezen ──
+function tekenKiezen() {
+  const s = document.getElementById("s-kiezen"); s.innerHTML = "";
+  const eigen = el("form", "eigen"); eigen.id = "eigen-form";
+  const lab = el("label", null, "Eigen onderwerp"); lab.htmlFor = "eigen-invoer";
+  const inv = el("input"); inv.id = "eigen-invoer"; inv.placeholder = "Typ een onderwerp, bijvoorbeeld: AI in de zorg in 2027"; inv.autocomplete = "off";
+  const start = knop("Kies dit onderwerp", "hoofd", "eigen-kies"); start.type = "submit";
+  eigen.append(lab, inv, start, el("span", "noot", "Vrije invoer volgt hetzelfde pad: daarna Uitvoering kiezen."));
+  eigen.onsubmit = (e) => { e.preventDefault(); const t = inv.value.trim(); if (!t) { inv.focus(); return; }
+    const d = nieuwDossier(t, "Eigen invoer", "Eigen onderwerp: de korte verkenning volgt na de eerste zoekronde.", ["Longread NL+EN", "LinkedIn-post / snippet"]);
+    inv.value = ""; alles(); melding(`Eigen onderwerp “${t.slice(0, 40)}” staat in Uitvoering kiezen`, () => { dossiers = dossiers.filter((x) => x !== d); alles(); }); };
+  s.append(eigen);
+  const open = zichtbareBronnen(), vandaag = BRONNEN.filter((it) => !keuze[it.id]).length;
+  const tel = el("div", "teller"); tel.id = "kiesteller";
+  if (vandaag) tel.append(el("b", null, `Nog ${vandaag} voor vandaag`)); else tel.append(el("b", null, "Je bent bij"));
+  tel.append(el("span", "noot", `achterstand apart: 0 in Inhalen (mockup) · per scherm hoogstens ${ZICHT_MAX} kaarten`));
+  s.append(tel);
+  const tabs = el("div", "bronnen"); tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Bronnen");
+  for (const t of BRONTABS) { const b = el("button", null, t); b.type = "button"; b.setAttribute("role", "tab"); b.dataset.bron = t; b.setAttribute("aria-selected", String(t === bronTab));
+    b.onclick = () => { bronTab = t; tekenKiezen(); }; tabs.append(b); }
+  const eig = knop(alleenEigen ? "Alleen eigen: aan" : "Alleen eigen", "klein", "alleen-eigen"); eig.setAttribute("aria-pressed", String(alleenEigen));
+  eig.onclick = () => { alleenEigen = !alleenEigen; tekenKiezen(); }; tabs.append(eig);
+  s.append(tabs);
+  if (ZONDER_MOCKDATA[bronTab] || bronTab === "Ster" || bronTab === "Later") {
+    const lijst = bronTab === "Ster" ? BRONNEN.filter((it) => keuze[it.id] === "ster") : bronTab === "Later" ? BRONNEN.filter((it) => keuze[it.id] === "later") : [];
+    if (bronTab === "Ster" || bronTab === "Later") { const g = groep(bronTab, lijst, true); s.append(g); if (!lijst.length) s.append(el("div", "leeg", `Nog niets op ${bronTab}.`)); }
+    else s.append(el("div", "leeg", `In de bouw staat hier ${ZONDER_MOCKDATA[bronTab]}: dezelfde kaart met Kies dit item · Ster · Later · Weg en Meer. In deze mockup alleen de voorbeelden onder Kernthema's, Actueel en Verdieping.`));
+    return;
+  }
+  if (alleenEigen && !open.length) { s.append(el("div", "leeg", "Geen eigen items in deze voorbeelden (Instapaper en bladwijzers zijn eigen).")); return; }
+  const perGroep = new Map(); open.slice(0, ZICHT_MAX).forEach((it) => { if (!perGroep.has(it.groep)) perGroep.set(it.groep, []); perGroep.get(it.groep).push(it); });
+  for (const [g, items] of perGroep) s.append(groep(g, items));
+  if (open.length > ZICHT_MAX) s.append(el("div", "leeg", `Nog ${open.length - ZICHT_MAX} kaarten: na deze ${ZICHT_MAX}.`));
+  if (!open.length) s.append(el("div", "leeg", "Alles gekozen in deze bron."));
+  const f = focusId && s.querySelector(`.kaart[data-id="${focusId}"]`); if (f) { f.classList.add("focus"); if (document.activeElement && document.activeElement.closest && document.activeElement.closest("#s-kiezen .kaart, body") ) f.focus({ preventScroll: true }); }
+}
+function groep(titel, items, vast) {
+  const g = el("section", "groep"); const kop = el("div", "gkop");
+  const pijl = knop("▼", "klein", "inklappen"); pijl.setAttribute("aria-expanded", "true"); pijl.setAttribute("aria-label", "In- of uitklappen: " + titel);
+  const tel = el("span", "noot", "");
+  pijl.onclick = () => { const d = g.classList.toggle("dicht"); pijl.textContent = d ? "▶" : "▼"; pijl.setAttribute("aria-expanded", String(!d)); tel.textContent = d ? `· ${items.length} items` : ""; };
+  kop.append(pijl, el("h3", null, titel), tel);
+  if (!vast) {
+    const geh = el("div", "geheel");
+    for (const [n, w] of [["Kies als geheel", "gekozen"], ["★ Ster als geheel", "ster"], ["Later als geheel", "later"], ["Weg als geheel", "weg"]]) {
+      const b = knop(n, null, w + "-geheel"); b.onclick = () => { const ids = items.map((x) => x.id);
+        if (w === "gekozen") { const nieuw = items.map((it) => nieuwDossier(it.t, it.bron, WAAROM[it.t] || "Verkenning volgt.", voorstel(it))); ids.forEach((i) => keuze[i] = w); alles();
+          melding(`${ids.length} items gekozen, staan in Uitvoering kiezen`, () => { ids.forEach((i) => delete keuze[i]); dossiers = dossiers.filter((x) => !nieuw.includes(x)); alles(); }); }
+        else { ids.forEach((i) => keuze[i] = w); alles(); melding(`${n}: ${ids.length} items`, () => { ids.forEach((i) => delete keuze[i]); alles(); }); } };
+      geh.append(b); }
+    kop.append(geh);
+  }
+  const rijen = el("div", "rijen"); items.forEach((it) => rijen.append(kaart(it))); g.append(kop, rijen); return g;
+}
+function kaart(it) {
+  const k = el("div", "kaart"); k.dataset.id = it.id; k.tabIndex = 0;
+  const links = el("div"); const t = el("div", "t", it.t); links.append(t);
+  links.append(el("div", "meta", [(it.b || []).slice(0, 3).join(" · ") + ((it.b || []).length > 3 ? ` · +${it.b.length - 3} meer` : ""), it.d, it.s].filter(Boolean).join(" · ")));
+  if (WAAROM[it.t]) links.append(el("div", "waarom", "→ " + WAAROM[it.t]));
+  const kn = el("div", "knoppen"); const st = keuze[it.id];
+  const kies = knop("Kies dit item", "hoofd", "kies"); kies.onclick = () => kiesItem(it);
+  const ster = knop(st === "ster" ? "Geen ster" : "★ Ster", null, "ster"); ster.onclick = () => st === "ster" ? (delete keuze[it.id], alles(), melding("Ster uit", null)) : zetKeuze(it, "ster", "★ Ster gezet");
+  const later = knop(st === "later" ? "Geen later" : "Later", null, "later"); later.onclick = () => st === "later" ? (delete keuze[it.id], alles(), melding("Later uit", null)) : zetKeuze(it, "later", "Naar Later");
+  const weg = knop("Weg", null, "weg"); weg.onclick = () => zetKeuze(it, "weg", "Weg");
+  const meerK = knop("Meer ▾", null, "meer"); meerK.setAttribute("aria-expanded", "false");
+  const meer = el("div", "meer"); meer.hidden = true;
+  for (const [n, w] of [["Bewaar in kennisdossier", "dossier"], ["Naar ander bord", "naar"], ["Uitwerken (fragment of zaak)", "uitwerken"]]) { const b = knop(n, "klein", w);
+    b.onclick = () => { meer.hidden = true; meerK.setAttribute("aria-expanded", "false"); melding(`${n}: gedaan (mockup)`, null); }; meer.append(b); }
+  meer.append(el("div", "info", "Meer informatie: " + (it.v ? "originele kop: " + it.v + " · " : "") + "bronnen: " + (it.b || []).join(", ") + (it.c ? " · cijfer: " + it.c : "")));
+  meerK.onclick = () => { meer.hidden = !meer.hidden; meerK.setAttribute("aria-expanded", String(!meer.hidden)); };
+  kn.append(kies, ster, later, weg, meerK);
+  k.append(links, kn, meer);
+  k.addEventListener("focus", () => { focusId = it.id; document.querySelectorAll(".kaart.focus").forEach((x) => x.classList.remove("focus")); k.classList.add("focus"); });
+  return k;
+}
+document.addEventListener("keydown", (e) => {
+  if (schermNu !== "kiezen" || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.closest && e.target.closest("input, textarea")) return;
+  if (e.key === "z" || e.key === "Z") { e.preventDefault(); ongedaan(); return; }
+  const k = document.querySelector(`#s-kiezen .kaart[data-id="${focusId}"]`) || document.querySelector("#s-kiezen .kaart"); if (!k) return;
+  const w = { "1": "kies", "2": "ster", "3": "later", "4": "weg", "5": "meer" }[e.key]; if (!w) return;
+  e.preventDefault(); focusId = k.dataset.id; k.querySelector(`[data-knop="${w}"]`).click();
+  const n = document.querySelector(`#s-kiezen .kaart[data-id="${focusId}"]`); if (n && w !== "meer") n.focus();
+});
+
+// ── 2 Uitvoering kiezen ──
+function tekenUitvoering() {
+  const s = document.getElementById("s-uitvoering"); s.innerHTML = "";
+  const lijst = dossiers.filter((d) => d.stap === 2);
+  s.append(el("p", "noot", "Alle gekozen dossiers in één venster. Per dossier een korte verkenning en een voorstel van minstens twee vormen. Voeg vormen toe, haal ze weg, of geef per vorm een eigen instructie. Vormen in stippellijn kan het board nog niet maken."));
+  if (!lijst.length) { s.append(el("div", "leeg", "Nog niets gekozen. Kies items in station 1, of typ een eigen onderwerp.")); return; }
+  for (const d of lijst) s.append(dossierUitvoering(d));
+}
+function dossierUitvoering(d) {
+  const v = el("article", "dos"); v.dataset.dossier = d.id;
+  v.append(el("h3", null, d.onderwerp), el("div", "noot", "Herkomst: " + d.herkomst));
+  v.append(el("p", "verk", "Korte verkenning: " + d.waarom));
+  v.append(el("div", "noot", "Voorstel: " + (d.voorstel || d.vormen).join(" + ")));
+  for (const [gnaam, vormen] of VORMEN) {
+    const gv = el("div", "vgroep"); gv.append(el("div", "vk", gnaam)); const ch = el("div", "chips"); ch.setAttribute("role", "group"); ch.setAttribute("aria-label", gnaam);
+    for (const [naam, kan, uitleg] of vormen) {
+      const c = el("button", "chip"); c.type = "button"; c.dataset.vorm = naam; c.textContent = naam;
+      const aan = d.vormen.includes(naam); c.setAttribute("aria-pressed", String(aan));
+      const nbZonder = naam === "Nieuwsbrief" && !d.vormen.includes("Longread NL+EN");
+      if (!kan) { c.disabled = true; c.append(el("span", "tag", "nog niet beschikbaar")); }
+      else if (nbZonder && !aan) { c.disabled = true; c.append(el("span", "tag", uitleg)); }
+      c.onclick = () => { if (c.disabled) return;
+        if (aan) { d.vormen = d.vormen.filter((x) => x !== naam); if (naam === "Longread NL+EN") d.vormen = d.vormen.filter((x) => x !== "Nieuwsbrief"); }
+        else d.vormen.push(naam);
+        tekenUitvoering(); tellers(); const z = document.querySelector(`[data-dossier="${d.id}"] .chip[data-vorm="${naam}"]`); if (z) z.focus(); };
+      ch.append(c); }
+    gv.append(ch); v.append(gv); }
+  if (d.vormen.length) { const ins = el("div", "instr");
+    for (const naam of d.vormen) { const id = "ins-" + d.id + "-" + sleutel(naam); const l = el("label", null, `Eigen instructie voor ${naam} (optioneel)`); l.htmlFor = id;
+      const ta = el("textarea"); ta.id = id; ta.dataset.instructie = naam; ta.value = d.instructie[naam] || ""; ta.oninput = () => { d.instructie[naam] = ta.value; };
+      ins.append(l, ta); }
+    v.append(ins); }
+  const ac = el("div", "acties");
+  const go = knop(`Start onderzoek (${d.vormen.length} ${d.vormen.length === 1 ? "vorm" : "vormen"})`, "hoofd", "start-onderzoek"); go.disabled = !d.vormen.length;
+  go.onclick = () => { if (!d.vormen.length) return; d.stap = 3; d.status = "gemaakt"; alles(); melding(`Onderzoek gestart voor “${d.onderwerp.slice(0, 40)}”`, () => { d.stap = 2; d.status = "jou"; alles(); }); };
+  const weg = knop("Dossier weg", null, "dossier-weg"); weg.onclick = () => { const i = dossiers.indexOf(d); dossiers.splice(i, 1); alles(); melding("Dossier weg", () => { dossiers.splice(i, 0, d); alles(); }); };
+  ac.append(go, weg, el("span", "noot", d.vormen.length ? "" : "Kies minstens één vorm."));
+  v.append(ac); return v;
+}
+
+// ── bord: dossiers per station ──
+function tekenBord() {
+  const s = document.getElementById("s-bord"); s.innerHTML = "";
+  s.append(el("p", "noot", "Elk dossier staat in zijn huidige station. Haal een item weg met ×: de rest van het dossier gaat door."));
+  const bord = el("div", "bord");
+  STATIONS.forEach((naam, n) => { const kol = el("div", "kol"); kol.dataset.station = n + 1; kol.append(el("h3", null, `${n + 1} ${naam}`));
+    if (n === 0) { const open = BRONNEN.filter((it) => !keuze[it.id]).length; const b = el("div", "bk"); b.append(el("div", "t", `${open} kaarten om te kiezen`), el("span", "st jou", "Wacht op jou"));
+      const ga = knop("Naar Kiezen", "klein", "naar-kiezen"); ga.onclick = () => toon("kiezen"); b.append(el("div", "acties")); b.lastChild.append(ga); kol.append(b); }
+    for (const d of dossiers.filter((x) => x.stap === n + 1)) kol.append(bordKaart(d));
+    if (n > 0 && !dossiers.some((x) => x.stap === n + 1)) kol.append(el("div", "leeg", "—"));
+    bord.append(kol); });
+  s.append(bord);
+}
+function bordKaart(d) {
+  const b = el("div", "bk"); b.dataset.dossier = d.id;
+  b.append(el("div", "t", d.onderwerp), el("div", "meta", d.herkomst + " · stap " + d.stap + ": " + STATIONS[d.stap - 1]));
+  b.append(el("span", "st " + d.status, d.status === "jou" ? "Wacht op jou" : "Wordt gemaakt"));
+  const ul = el("ul", "items");
+  for (const naam of d.vormen) { const li = el("li"); li.append(el("span", null, naam)); const x = el("button", null, "×"); x.type = "button"; x.dataset.knop = "item-weg"; x.dataset.vorm = naam;
+    x.setAttribute("aria-label", `${naam} uit dit dossier`);
+    x.onclick = () => { const oud = [...d.vormen]; d.vormen = d.vormen.filter((y) => y !== naam); if (naam === "Longread NL+EN") d.vormen = d.vormen.filter((y) => y !== "Nieuwsbrief");
+      let i = -1; if (!d.vormen.length) { i = dossiers.indexOf(d); dossiers.splice(i, 1); }
+      alles(); melding(d.vormen.length ? `${naam} uit “${d.onderwerp.slice(0, 30)}”; de rest gaat door` : `Laatste item weg: dossier weg`, () => { d.vormen = oud; if (i >= 0) dossiers.splice(i, 0, d); alles(); }); };
+    li.append(x); ul.append(li); }
+  b.append(ul);
+  const ac = el("div", "acties");
+  if (d.stap === 2) { const g = knop("Kies de uitvoering", "klein hoofd", "naar-uitvoering"); g.onclick = () => toon("uitvoering"); ac.append(g); }
+  if (d.stap === 3) {
+    const a = el("a", null, "Open het onderzoek (bestaand board)"); a.href = ONDERZOEK_URL; a.target = "_blank"; a.rel = "noopener"; a.dataset.knop = "open-onderzoek";
+    b.append(el("div", "extra")); b.lastChild.append(a);
+    b.append(el("div", "extra noot", "Aanpassen: in het board per trend Commentaar of + Kiezen, dan Akkoord: maak de outline. Het onderzoek zelf blijft zoals het is."));
+    const klaar = knop("Onderzoek klaar (mockup)", "klein", "onderzoek-klaar"); klaar.onclick = () => { d.stap = 4; d.status = "jou"; d.extra = KIESBAAR.filter((x) => !d.vormen.includes(x) && x !== "Nieuwsbrief").slice(0, 2); alles(); melding("Onderzoek klaar: tekst wacht op jou", () => { d.stap = 3; d.status = "gemaakt"; alles(); }); };
+    ac.append(klaar); }
+  if (d.stap === 4) {
+    const a = el("a", null, "Open de artikelpagina"); a.href = ARTIKEL_URL; a.target = "_blank"; a.rel = "noopener"; a.dataset.knop = "open-artikel";
+    const w = el("a", null, "werkplek (lokaal)"); w.href = WERKPLEK_URL; w.target = "_blank"; w.rel = "noopener"; w.dataset.knop = "open-werkplek";
+    const r = el("div", "extra"); r.append(a, document.createTextNode(" · "), w); b.append(r);
+    if (d.extra && d.extra.length) { const ex = el("div", "extra"); ex.append(el("span", "noot", "Na het onderzoek voorgesteld: "));
+      for (const naam of d.extra) { const p = knop("+ " + naam, "klein", "extra-vorm"); p.dataset.vorm = naam; p.onclick = () => { d.vormen.push(naam); d.extra = d.extra.filter((x) => x !== naam); alles(); melding(`${naam} toegevoegd`, () => { d.vormen = d.vormen.filter((x) => x !== naam); d.extra.push(naam); alles(); }); }; ex.append(p); }
+      b.append(ex); }
+    const ak = knop("Tekst akkoord (mockup)", "klein", "tekst-akkoord"); ak.onclick = () => { d.stap = 5; d.status = "gemaakt"; alles(); melding("Tekst akkoord: creative wordt gemaakt", () => { d.stap = 4; d.status = "jou"; alles(); }); };
+    ac.append(ak); }
+  if (d.stap === 5) { const k = knop("Creative klaar (mockup)", "klein", "creative-klaar"); k.onclick = () => { d.stap = 6; d.status = "jou"; alles(); melding("Klaar om te publiceren", () => { d.stap = 5; d.status = "gemaakt"; alles(); }); }; ac.append(k); }
+  if (d.stap === 6) b.append(el("div", "extra noot", "Publiceren na jouw akkoord per kanaal; daarna de meting."));
+  const weg = knop("Dossier weg", "klein", "dossier-weg"); weg.onclick = () => { const i = dossiers.indexOf(d); dossiers.splice(i, 1); alles(); melding("Dossier weg", () => { dossiers.splice(i, 0, d); alles(); }); };
+  ac.append(weg); b.append(ac); return b;
+}
+
+// ── knoppenkaart ──
+const KNOPPENKAART = [
+  ["Triage 1, Ster, Later, Instapaper, Stack", "Weg", "1 Kiezen: Weg (sneltoets 4)"],
+  ["Triage 1, Ster, Later, Instapaper, Stack", "Later / Geen later", "1 Kiezen: Later / Geen later (sneltoets 3); bron-tab Later"],
+  ["Triage 1, Ster, Later, Instapaper, Stack", "★ Ster / Geen ster", "1 Kiezen: Ster / Geen ster (sneltoets 2); bron-tab Ster"],
+  ["Triage 1, Ster, Later, Instapaper", "Rij (naar De Rij)", "1 Kiezen: Kies dit item (sneltoets 1) → dossier → 2 Uitvoering kiezen"],
+  ["Triage 1, Ster, Later, Instapaper", "Dossier (bewaar in kennisdossier)", "1 Kiezen: Meer ▾ → Bewaar in kennisdossier (los van het nieuwe dossier per onderwerp)"],
+  ["Triage 1, Ster, Later, Instapaper, Podcasts", "Naar ▾ (ander bord)", "1 Kiezen: Meer ▾ → Naar ander bord"],
+  ["Triage 1, Ster, Later, Instapaper, Nieuwsbrieven", "Uitwerken", "1 Kiezen: Meer ▾ → Uitwerken (fragment of zaak)"],
+  ["Triage 1, Instapaper", "⚠ (open de rij, waarschuwing)", "1 Kiezen: Meer ▾ → Meer informatie"],
+  ["Triage 1, Stack", "Groep opsplitsen; Dossier/Ster/Later/Weg (N) op een groep", "1 Kiezen: op de groepskop (blijft), naast Kies/Ster/Later/Weg als geheel"],
+  ["Nieuw onderwerp", "★ Ster / Later / Weg als geheel; Onderzoek als geheel →", "1 Kiezen: groepskop: Ster/Later/Weg als geheel; Kies als geheel"],
+  ["Triage 1, Inhalen", "Tabs Nieuws, Informatie, Alles, Rij, Dossier, Later, ★ Ster, Oktober; Dagbeeld", "1 Kiezen: bron-tabs en filters (Dagbeeld = standaard)"],
+  ["Triage 1, Ster, Later, Instapaper, Stack", "Alles / Alleen eigen / Alleen van buiten; Stroom ▾", "1 Kiezen: filter Alleen eigen en Stroom (blijven)"],
+  ["Triage 1", "Gezien tot hier; teller", "1 Kiezen: teller “Nog N voor vandaag” → “Je bent bij”"],
+  ["Triage 1, Inhalen", "Achterstand", "1 Kiezen: apart zichtbaar onder de teller; Inhalen blijft eigen scherm"],
+  ["Inhalen", "Toch bekijken; Hele groep weg / later", "Inhalen (apart, zelfde kaart en groepsknoppen)"],
+  ["Alle lijsten", "Toon alle N →; lange lijsten", "1 Kiezen: hoogstens 50 kaarten per scherm, dichte groepen eerst"],
+  ["Triage 1", "↩ Teruggezet (N); Oude weergave", "1 Kiezen: filter Teruggezet; Oude weergave onder Beheer"],
+  ["Triage 2", "Meer ▼ · Weg · Later · Ster · Rij; Input/Later/Ster/Weg; Kaart/Raster/Lijst; Regels", "1 Kiezen (Triage 2 vervalt, oude #-links verwijzen door); Regels naar Beheer"],
+  ["Papers", "Onderzoek dit ▾ · ★ Ster · Later · Weg; Abstract", "1 Kiezen, bron-tab Papers: Kies dit item · Ster · Later · Weg; abstract en score onder Meer ▾"],
+  ["Nieuwsbrieven", "Vinkje per zaak · Uitwerken (N) · Weg; verborgen zaken tonen", "1 Kiezen, bron-tab Nieuwsbrieven: vinkje + Kies (= Uitwerken), Weg; verborgen zaken blijft"],
+  ["Podcasts & YouTube", "▸ hoofdstukken en tijdcodes · ★ Ster · Later · Weg per fragment · Weg hele aflevering · Naar ▾", "1 Kiezen, bron-tab Podcasts: dezelfde hoofdstukken en tijdcodes; Kies per fragment"],
+  ["Uitwerken", "Fragment ★ Ster · Later · Dossier; Terug naar Overzicht", "Blijft (bron-tab onder Kiezen); een gekozen fragment wordt een dossier"],
+  ["Nieuw onderwerp", "Startvak: Typ een onderwerp · Long-read / Alleen nieuwsbrief · opties ▾", "1 Kiezen: Eigen onderwerp; vormen in 2 Uitvoering kiezen"],
+  ["Nieuw onderwerp", "Onderzoek dit", "1 Kiezen: Kies dit item"],
+  ["Nieuw onderwerp", "Maak hiervan ▾ (Social / Video)", "2 Uitvoering kiezen: vormen in 4 groepen"],
+  ["Nieuw onderwerp", "Lopend onderwerp: Aanpassen · Weg", "Bord: dossierkaart (Kies de uitvoering, Dossier weg, × per item)"],
+  ["Alle", "Sneltoetsen 1–5 en Z", "1 Kiezen: 1 Kies · 2 Ster · 3 Later · 4 Weg · 5 Meer · Z Ongedaan; daarna de volgende kaart"],
+  ["Alle", "Ongedaan (melding)", "Overal, ook na Kies, Start onderzoek, × en Dossier weg"],
+  ["Onderzoeksboard (ai-trends-2027)", "+ Kiezen · Commentaar · Verdieping · Akkoord: maak de outline · Wis keuze", "3 Onderzoek: ongewijzigd, via de link; heronderzoek via Commentaar"],
+  ["Artikelpagina (module-werkplek)", "Alle knoppen", "4 Tekst: ongewijzigd, via de link"],
+  ["De Rij, ContentQueue, Plank", "Bestaande knoppen", "5 Creative en 6 Publiceren en meten (status in deze mockup; schermen blijven)"]];
+function tekenKaart() {
+  const s = document.getElementById("s-kaart"); s.innerHTML = "";
+  s.append(el("p", "noot", "Elke bestaande knop of functie en zijn nieuwe plek. Er verdwijnt niets: wat niet op de kaart past, staat onder Meer ▾, op de groepskop of in een filter."));
+  const vak = el("div", "tabelvak"); const tb = el("table"); const th = el("tr"); ["Nu op", "Knop of functie", "Nieuwe plek"].forEach((x) => th.append(el("th", null, x)));
+  tb.append(th); for (const r of KNOPPENKAART) { const tr = el("tr"); r.forEach((x) => tr.append(el("td", null, x))); tb.append(tr); }
+  vak.append(tb); s.append(vak);
+}
+
+// ── algemeen ──
+function tellers() {
+  const jou = dossiers.filter((d) => d.status === "jou").length, open = BRONNEN.filter((it) => !keuze[it.id]).length, uit = dossiers.filter((d) => d.stap === 2).length;
+  document.getElementById("wachtteller").textContent = `Wacht op jou: ${jou}`;
+  document.getElementById("wachtuitleg").textContent = `dossiers die op jouw keuze wachten · plus ${open} kaarten in Kiezen`;
+  const t = document.getElementById("tel-uitvoering"); t.hidden = !uit; t.textContent = uit;
+}
+function alles() { tellers(); tekenKiezen(); tekenUitvoering(); tekenBord(); }
+function toon(scherm) { schermNu = scherm;
+  document.querySelectorAll(".stations button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.scherm === scherm)));
+  for (const id of ["kiezen", "uitvoering", "bord", "kaart"]) document.getElementById("s-" + id).hidden = id !== scherm; }
+document.querySelectorAll(".stations button").forEach((b) => b.onclick = () => toon(b.dataset.scherm));
+tekenKaart(); alles();
+</script>
+</body>
+</html>
