@@ -47,7 +47,12 @@ h1{font-size:24px;margin:4px 0 2px}
 .k[aria-pressed=true]{background:var(--accent-zacht);border-color:var(--accent)}
 .menu{position:relative}
 /* OW-119501: het menu hangt vast aan het venster (niet aan de groepskaart met overflow:hidden), dus nooit afgekapt; zie plaatsMenu() */
-.menu ul{position:fixed;background:var(--vlak);border:1px solid var(--lijn);border-radius:8px;list-style:none;margin:0;padding:4px;z-index:9;min-width:210px;box-shadow:0 6px 20px #0002}
+.menu ul{position:fixed;background:var(--vlak);border:1px solid var(--lijn);border-radius:8px;list-style:none;margin:0;padding:4px;z-index:9;min-width:210px;box-shadow:0 6px 20px #0002;width:min(340px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow-y:auto}
+.menu li.mkop{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--zacht);padding:8px 8px 2px}
+.menu li.msch{border-top:1px solid var(--lijn);margin:4px 0}
+.menu li button b{display:block;font-weight:600}
+.menu li button .mnoot{display:block;font-size:12px;color:var(--zacht)}
+.menu li button.nogniet{opacity:.55;cursor:default}
 .menu li button{width:100%;text-align:left;border:0;background:none;padding:8px;font:inherit;font-size:13px;cursor:pointer;color:var(--inkt)}
 .menu li button:hover{background:var(--accent-zacht)}
 .melding{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--inkt);color:var(--vlak);padding:8px 14px;border-radius:8px;font-size:13px;display:none;gap:10px;align-items:center}
@@ -68,7 +73,7 @@ h1{font-size:24px;margin:4px 0 2px}
   <h1>Nieuw onderwerp</h1>
   <div class="noot">Mockup op echte data van 28-11 (studio2, alleen lezend). Geen persoonsnamen; Engelse koppen met een voorbeeldvertaling.</div>
   <details class="mockbalk"><summary><b>Mockup, niet live</b> — uitleg en opties</summary>
-  <p>Alle knoppen werken hier alleen in deze pagina: niets wordt opgeslagen of verstuurd. Knoppen per item: Onderzoek dit · Maak hiervan ▾ · ★ Ster · Later · Weg. De Kalender staat hier niet meer; als optie een smalle rij "Haakjes voor content".</p>
+  <p>Alle knoppen werken hier alleen in deze pagina: niets wordt opgeslagen of verstuurd. Knoppen per item: Onderzoek dit · Maak hiervan ▾ · ★ Ster · Later · Weg. "Maak hiervan ▾" toont alle media die het board kent (uit de productielijnen van het board): wat het nu maakt kun je kiezen, de rest staat grijs met de reden. Daaronder Rij, Dossier en Uitwerken. Het board begint altijd met de tekst en jouw akkoord, daarna het medium. De Kalender staat hier niet meer; als optie een smalle rij "Haakjes voor content".</p>
   <div class="optie"><label><input type="checkbox" id="haakoptie"> Optie: toon de rij "Haakjes voor content" (alleen datums waar een artikel op kan aanhaken)</label></div></details>
   <div id="haakjes" class="haakrij" hidden>
     <span>01-02-2027 · Google verplicht MCP-servers voor AI-agents in Workspace</span>
@@ -188,11 +193,37 @@ function melding(tekst, ongedaan) {
   laatste = ongedaan; clearTimeout(m._t); m._t = setTimeout(() => { m.style.display = "none"; laatste = null; }, 6000);
 }
 document.getElementById("ongedaan").onclick = () => { if (laatste) laatste(); document.getElementById("melding").style.display = "none"; };
+// OW-119619: alle media die het board kent, uit één bron. In de bouw komt deze lijst van /api/publishing/productie (LIJNEN in
+// keten/publishing/api.py) en het kanaalregister (config/kanaalregister.v1.json); hier een kopie van de stand van 28-11.
+// Volgorde van het board: eerst de tekst (artikeltekst en jouw akkoord), dan het medium.
+const MEDIA = [
+  ["Maakt het board nu", [
+    ["Long-read / artikel NL+EN", "outline → jouw akkoord → NL → EN → concept in WordPress", true],
+    ["Nieuwsbrief NL+EN", "blokje in de weekeditie → concept in Beehiiv", true],
+    ["LinkedIn-post", "kopieertekst na jouw akkoord op de tekst", true],
+    ["Social / snippet", "licht onderzoek: feitencheck en bron, korte posts", true],
+    ["Video / animatie", "kernfeiten en 3-5 cijfers → een script", true],
+    ["Keynote / slides", "via Verzamelbakken → Keynote", true]]],
+  ["Nog niet (na V1)", [
+    ["Instagram-carrousel", "kanaalregister staat klaar, de lijn nog niet", false],
+    ["Korte clip (TikTok, YouTube)", "wacht op upload-fix en formatregister", false],
+    ["Kleine blog", "zelfde motor, 600-900 woorden", false],
+    ["Audioversie", "stockstem met AI-vermelding", false],
+    ["Podcast", "voorlopig niet (jouw besluit)", false]]],
+  ["Nog niet op het board", [
+    ["Infographic", "geen lijn op het board", false],
+    ["Statistiek / grafiek", "geen lijn op het board", false],
+    ["Quotekaart", "geen lijn op het board", false],
+    ["E-book", "geen lijn op het board", false]]]
+];
 // OW-119501: menu onder de knop, of erboven als daar meer ruimte is; altijd binnen het venster (8 px marge)
 function plaatsMenu(knop, ul) {
-  const k = knop.getBoundingClientRect(), m = ul.getBoundingClientRect(), vh = innerHeight, vw = innerWidth;
-  const onder = vh - k.bottom, boven = k.top, naarBoven = onder < m.height + 8 && boven > onder;
-  ul.style.top = Math.max(8, naarBoven ? k.top - m.height - 4 : Math.min(k.bottom + 4, vh - m.height - 8)) + "px";
+  ul.style.maxHeight = ""; // eerst de volle hoogte meten
+  const k = knop.getBoundingClientRect(), vh = innerHeight, vw = innerWidth, vol = ul.getBoundingClientRect().height;
+  const onder = vh - k.bottom - 12, boven = k.top - 12, naarBoven = onder < vol && boven > onder;
+  const hoog = Math.min(vol, naarBoven ? boven : onder); ul.style.maxHeight = hoog + "px"; // te lang: het menu scrolt in zichzelf, de knop blijft vrij
+  const m = ul.getBoundingClientRect();
+  ul.style.top = (naarBoven ? k.top - hoog - 4 : k.bottom + 4) + "px";
   ul.style.left = Math.max(8, Math.min(k.right - m.width, vw - m.width - 8)) + "px";
 }
 // bij scrollen of draaien schuift het open menu mee met zijn knop; het sluit pas als de knop uit beeld is
@@ -215,8 +246,16 @@ function rij(it, lezing) {
   mk.onclick = (e) => { e.stopPropagation(); const open = mw.querySelector("ul"); document.querySelectorAll(".menu ul").forEach((u) => u.remove());
     if (open) { mk.setAttribute("aria-expanded", "false"); return; }
     const ul = el("ul"); ul.setAttribute("role", "menu");
-    for (const m of ["Social / snippet", "Video / animatie"]) { const li = el("li"); const b = el("button", null, m); b.type = "button"; b.setAttribute("role", "menuitem");
-      b.onclick = () => { ul.remove(); mk.setAttribute("aria-expanded", "false"); melding(`${m}: concept gemaakt (mockup)`, null); }; li.append(b); ul.append(li); }
+    for (const [kop, items] of MEDIA) {
+      ul.append(el("li", "mkop", kop));
+      for (const [m, noot, kan] of items) { const li = el("li"); const b = el("button", kan ? null : "nogniet"); b.type = "button"; b.setAttribute("role", "menuitem");
+        b.append(el("b", null, m), el("span", "mnoot", noot));
+        if (kan) b.onclick = () => { ul.remove(); mk.setAttribute("aria-expanded", "false"); melding(`${m}: opdracht op het board, eerst de tekst (mockup)`, null); };
+        else { b.setAttribute("aria-disabled", "true"); b.onclick = () => melding(`${m}: ${noot}`, null); }
+        li.append(b); ul.append(li); } }
+    ul.append(el("li", "msch"));
+    for (const [m, noot] of [["Rij", "naar De Rij"], ["Dossier", "bij een dossier bewaren"], ["Uitwerken", "naar de uitwerkingen"]]) { const li = el("li"); const b = el("button"); b.type = "button"; b.setAttribute("role", "menuitem");
+      b.append(el("b", null, m), el("span", "mnoot", noot)); b.onclick = () => { ul.remove(); mk.setAttribute("aria-expanded", "false"); melding(`${m}: gedaan (mockup)`, null); }; li.append(b); ul.append(li); }
     mw.append(ul); plaatsMenu(mk, ul); mk.setAttribute("aria-expanded", "true"); };
   mw.append(mk);
   const ster = el("button", "k", "★ Ster"); ster.type = "button"; ster.dataset.knop = "ster"; ster.setAttribute("aria-pressed", "false");
