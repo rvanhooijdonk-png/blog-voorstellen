@@ -400,10 +400,11 @@ function dossierUitvoering(d) {
       ins.append(l, ta); }
     v.append(ins); }
   const ac = el("div", "acties");
-  const go = knop(`Start onderzoek (${d.vormen.length} ${d.vormen.length === 1 ? "vorm" : "vormen"})`, "hoofd", "start-onderzoek"); go.disabled = !d.vormen.length;
-  go.onclick = () => { if (!d.vormen.length) return; d.stap = 3; d.status = "gemaakt"; alles(); melding(`Onderzoek gestart voor “${d.onderwerp.slice(0, 40)}”`, () => { d.stap = 2; d.status = "jou"; alles(); }); };
+  // Richard OW-119713: "Er zijn altijd meerdere vormen. Nooit 1 vorm": starten kan pas vanaf 2 vormen (× op het bord mag later tot 1)
+  const go = knop(`Start onderzoek (${d.vormen.length} ${d.vormen.length === 1 ? "vorm" : "vormen"})`, "hoofd", "start-onderzoek"); go.disabled = d.vormen.length < 2;
+  go.onclick = () => { if (d.vormen.length < 2) return; d.stap = 3; d.status = "gemaakt"; alles(); melding(`Onderzoek gestart voor “${d.onderwerp.slice(0, 40)}”`, () => { d.stap = 2; d.status = "jou"; alles(); }); };
   const weg = knop("Dossier weg", null, "dossier-weg"); weg.onclick = () => { const i = dossiers.indexOf(d); dossiers.splice(i, 1); alles(); melding("Dossier weg", () => { dossiers.splice(i, 0, d); alles(); }); };
-  ac.append(go, weg, el("span", "noot", d.vormen.length ? "" : "Kies minstens één vorm."));
+  ac.append(go, weg, el("span", "noot min2", d.vormen.length < 2 ? "Kies minstens 2 vormen" : ""));
   v.append(ac); return v;
 }
 
