@@ -68,7 +68,7 @@ document.getElementById('k-onderzoek').innerHTML=A.filter(a=>a.stap==='onderzoek
 document.getElementById('k-opzet').innerHTML=A.filter(a=>a.stap==='opzet').map(kaart).join('')||'<p class="leeg">Geen artikelen in deze stap.</p>';
 document.getElementById('k-schrijven').innerHTML=A.filter(a=>a.stap==='schrijven').map(kaart).join('')||'<p class="leeg">Nog niets. Schrijven start pas na jouw akkoord op de opzet.</p>';
 function zie(id){document.querySelectorAll('main>section').forEach(s=>s.classList.toggle('toon',s.id==='v-'+id));window.scrollTo(0,0);}
-function open(k){cur=A.find(a=>a.k===k);document.getElementById('a-titel').textContent=cur.t;document.getElementById('b-vraag').textContent=cur.vraag;document.getElementById('b-extra').textContent=cur.extra;zie('artikel');stap(cur.stap);}
+function open(k){cur=A.find(a=>a.k===k);document.getElementById('a-titel').textContent=cur.t;document.getElementById('b-vraag').textContent=cur.vraag;document.getElementById('b-extra').textContent=cur.extra;zie('artikel');stap(cur.stap==='schrijven'&&lokaal(cur.schrijven||'')?'opzet':cur.stap);}
 function lokaal(u){try{const x=new URL(u);return x.protocol==='http:'&&(x.hostname==='127.0.0.1'||x.hostname==='localhost')&&!x.username&&!x.password;}catch(e){return false;}}
 function stap(s){if(s==='schrijven'&&lokaal(cur.schrijven||'')){location.href=cur.schrijven;return;}const i=ORDE.indexOf(cur.stap);document.querySelectorAll('.stap').forEach(b=>{const j=ORDE.indexOf(b.dataset.s);b.classList.toggle('act',b.dataset.s===s);b.classList.toggle('ok',j<i);b.disabled=j>i;});
 document.getElementById('s-briefing').classList.toggle('toon',s==='briefing');const u=cur[s];document.getElementById('s-schrijven').classList.toggle('toon',s==='schrijven'&&!u);

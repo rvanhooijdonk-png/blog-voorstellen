@@ -20,6 +20,55 @@
     } catch (e) { return {}; }
   };
   const weg = lees();
+  // AUTOSAVE (TOEZICHT(4)/flowtoets 01-12 08:5x: + Kiezen, commentaar en titelkeuze gingen bij herladen verloren): per artikel in
+  // localStorage, met een zichtbare melding 'opgeslagen' en herstel na herladen via de eigen knoppen/velden van de pagina.
+  const bewaarSleutel = 'bewaar:' + art;
+  const bewaar = (() => { try { return JSON.parse(localStorage.getItem(bewaarSleutel) || '{}'); } catch (e) { return {}; } })();
+  bewaar.gek = bewaar.gek || []; bewaar.tekst = bewaar.tekst || {}; bewaar.radio = bewaar.radio || {};
+  let herstellen = false;
+  const melding = document.createElement('div'); melding.id = 'wx-opgeslagen';
+  melding.style.cssText = 'position:fixed;right:14px;top:14px;background:#2b2b2b;color:#fff;font-size:12px;padding:4px 10px;border-radius:12px;opacity:0;transition:opacity .3s;z-index:9999';
+  document.body.appendChild(melding);
+  const bewaarNu = () => {
+    try { localStorage.setItem(bewaarSleutel, JSON.stringify(bewaar)); } catch (e) { melding.textContent = 'niet opgeslagen (browseropslag uit)'; melding.style.opacity = 1; return; }
+    const d = new Date(); melding.textContent = 'opgeslagen ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    melding.style.opacity = 1; clearTimeout(bewaarNu.t); bewaarNu.t = setTimeout(() => { melding.style.opacity = 0; }, 1800);
+  };
+  const veldSleutel = (t) => {
+    const tr = t.closest('.tr[data-n]'); if (tr) return 'n' + tr.dataset.n;
+    const id = t.closest('[data-id]'); if (id) return 'id' + id.dataset.id;
+    if (t.id) return '#' + t.id;
+    return 'i' + [...document.querySelectorAll('textarea')].indexOf(t);
+  };
+  document.addEventListener('input', (ev) => {
+    const t = ev.target; if (herstellen || !t || t.tagName !== 'TEXTAREA' || t.id === 'wx-wens') return;
+    bewaar.tekst[veldSleutel(t)] = t.value; bewaarNu();
+  }, true);
+  document.addEventListener('change', (ev) => {
+    const t = ev.target; if (herstellen || !t || t.type !== 'radio') return;
+    bewaar.radio[t.name] = t.value; bewaarNu();
+  }, true);
+  document.addEventListener('click', (ev) => {
+    const b = ev.target.closest && ev.target.closest('.k-kies, #wis'); if (herstellen || !b) return;
+    setTimeout(() => { bewaar.gek = [...document.querySelectorAll('.tr.gek[data-n]')].map((t) => t.dataset.n); bewaarNu(); }, 0);
+  }, true);
+  const herstel = () => {
+    herstellen = true;
+    try {
+      for (const n of bewaar.gek) {
+        const tr = document.querySelector('.tr[data-n="' + CSS.escape(n) + '"]');
+        if (tr && !tr.classList.contains('gek')) { const k = tr.querySelector('.k-kies'); if (k) k.click(); }
+      }
+      document.querySelectorAll('textarea').forEach((t) => {
+        const v = bewaar.tekst[veldSleutel(t)];
+        if (typeof v === 'string' && t.value !== v) { t.value = v; t.dispatchEvent(new Event('input', { bubbles: true })); }
+      });
+      for (const [naam, waarde] of Object.entries(bewaar.radio)) {
+        const r = document.querySelector('input[type=radio][name="' + CSS.escape(naam) + '"][value="' + CSS.escape(waarde) + '"]');
+        if (r && !r.checked) r.click();
+      }
+    } finally { herstellen = false; }
+  };
   // Log (Richard OW-125966): alle acties met tijd, achter een eigen tab; per artikel in localStorage
   const logSleutel = 'log:' + art;
   const logLees = () => { try { return JSON.parse(localStorage.getItem(logSleutel) || '[]'); } catch (e) { return []; } };
@@ -119,7 +168,7 @@
   tLog.addEventListener('click', () => { tab = 'log'; toon(); });
   // bestaande knoppen en velden loggen zonder hun werking te raken (vangen in de opvangfase)
   document.addEventListener('click', (ev) => {
-    const b = ev.target.closest && ev.target.closest('button'); if (!b || b.className.startsWith('wx-')) return;
+    const b = ev.target.closest && ev.target.closest('button'); if (herstellen || !b || b.className.startsWith('wx-')) return;
     if (b.classList.contains('k-kies')) { const tr = b.closest('.tr[data-n]'); log(tr && tr.classList.contains('gek') ? 'ontkozen' : 'gekozen', tr ? '#' + tr.dataset.n : ''); }
     else if (b.id === 'akk') log('akkoord', b.textContent.trim());
     else if (b.id === 'nieuw') log('nieuwe versie', '');
@@ -127,7 +176,7 @@
     else if (b.id === 'wx-nieuw' || b.id === 'wx-opnieuw') { /* eigen log hieronder */ }
   }, true);
   document.addEventListener('change', (ev) => {
-    const t = ev.target; if (!t || t.tagName !== 'TEXTAREA' || t.id === 'wx-wens') return;
+    const t = ev.target; if (herstellen || !t || t.tagName !== 'TEXTAREA' || t.id === 'wx-wens') return;
     const tr = t.closest('.tr[data-n]'); const sec = t.closest('[data-id]');
     log('commentaar', (tr ? '#' + tr.dataset.n : sec ? sec.dataset.id : 'algemeen') + ': ' + t.value.trim().slice(0, 120));
   }, true);
@@ -153,4 +202,5 @@
     });
   }
   toon();
+  herstel();
 })();
