@@ -13,10 +13,11 @@ de server na GO, Richard voert de `launchctl`-stappen uit.
 | `server/werkplek-code.conf` | het enige codepad (`CODE=...`) | naast de server, in `trends-v2b/` |
 | `start-werkplek-8812.sh` | startscript voor launchd (exitcode-afspraak hieronder) | `~/toezicht-gereedschap/bin/` |
 | `nl.richardvanhooijdonk.werkplek-8812.plist` | LaunchAgent: RunAtLoad, KeepAlive SuccessfulExit=false, ThrottleInterval 30 | `~/Library/LaunchAgents/` |
-| `controle-8812.zsh` | alleen lezen: `launchd`, `vrij <pid>`, `oud` | `~/toezicht-gereedschap/bin/` |
-| `lees-startregel.py` | alleen lezen: legt de startregel van een draaiend proces vast | `~/toezicht-gereedschap/bin/` |
+| `controle-8812.zsh` | alleen lezen: `launchd`, `vrij <pid>`, `oud`, `wie`, `geenjob`; een launchctl-fout is exit 2, nooit 'niet geladen' | `~/toezicht-gereedschap/bin/` |
+| `terugval-8812.zsh` | terugval en terugzetten (stap 3 en 4); stopt bij de eerste fout vóór herstellen en starten | `~/toezicht-gereedschap/bin/` |
+| `lees-startregel.py` | alleen lezen: legt de startregel van een draaiend proces vast; `--is-server` stelt vast of een PID de werkplekserver is | `~/toezicht-gereedschap/bin/` |
 | `huidige-startregel.txt` | de startregel van 8812 zoals vastgelegd op 01-12 | (ter controle) |
-| `proeven/` | p1-1 startlus, p1-2 poort, p1-3 overzetten, p2-1 codepad; `draai-alle.zsh` | (blijft hier) |
+| `proeven/` | p1-1 startlus, p1-2 poort, p1-3 overzetten, p1-3b terugval, p2-1 codepad, p2-2 launchctl-fout; `draai-alle.zsh` | (blijft hier) |
 
 ## Exitcode-afspraak (bevinding 1)
 
@@ -68,8 +69,8 @@ cp -p $V2B/werkplek_server.py $V2B/werkplek_server.py.voor-launchagent
 cp $PAKKET/server/werkplek-code.conf $V2B/werkplek-code.conf
 cp $PAKKET/server/werkplek_server.py $V2B/werkplek_server.py
 $HOME/Developer/trend-pipeline/venv/bin/python -B $V2B/werkplek_server.py --controleer   # 'configuratie in orde (CODE=...)'
-cp $PAKKET/start-werkplek-8812.sh $PAKKET/controle-8812.zsh $PAKKET/lees-startregel.py $HOME/toezicht-gereedschap/bin/
-chmod +x $HOME/toezicht-gereedschap/bin/start-werkplek-8812.sh $HOME/toezicht-gereedschap/bin/controle-8812.zsh
+cp $PAKKET/start-werkplek-8812.sh $PAKKET/controle-8812.zsh $PAKKET/terugval-8812.zsh $PAKKET/lees-startregel.py $HOME/toezicht-gereedschap/bin/
+chmod +x $HOME/toezicht-gereedschap/bin/start-werkplek-8812.sh $HOME/toezicht-gereedschap/bin/controle-8812.zsh $HOME/toezicht-gereedschap/bin/terugval-8812.zsh
 cp $PAKKET/nl.richardvanhooijdonk.werkplek-8812.plist $HOME/Library/LaunchAgents/
 plutil -lint $HOME/Library/LaunchAgents/nl.richardvanhooijdonk.werkplek-8812.plist
 ```
@@ -83,13 +84,12 @@ de conf dus altijd mee.
 
 ```zsh
 B=$HOME/toezicht-gereedschap/bin
-OUD=$(/usr/sbin/lsof -nP -t -iTCP:8812 -sTCP:LISTEN); print "oude listener: $OUD"
-kill -TERM $OUD
-if zsh $B/controle-8812.zsh vrij $OUD; then
+OUD=$(zsh $B/controle-8812.zsh wie); rc=$?; print "oude werkplekserver: '$OUD' (controle exit $rc)"
+if (( rc == 0 )) && [[ -n $OUD ]] && kill -TERM $OUD && zsh $B/controle-8812.zsh vrij $OUD; then
   launchctl bootstrap gui/$(id -u) $HOME/Library/LaunchAgents/nl.richardvanhooijdonk.werkplek-8812.plist; rc=$?
   zsh $B/controle-8812.zsh launchd && (( rc == 0 )) && print "OVERGEZET" || print "MISLUKT: voer stap 3 (terugval) uit"
 else
-  print "STOP: 8812 niet vrij; niet bootstrappen (oude server draait nog of iets anders luistert)"
+  print "STOP: niet bootstrappen. De listener op 8812 is niet de werkplekserver, niet vast te stellen, niet gestopt of 8812 is niet vrij."
 fi
 cat $HOME/toezicht-gereedschap/werkplek-8812.status
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8812/module-werkplek.html   # 200
@@ -103,30 +103,44 @@ Richard met Opnieuw.
 `controle-8812.zsh launchd` is pas GROEN als er precies één listener is en die PID gelijk is aan de PID van de launchd-job
 (`launchctl print`). Een listener alleen bewijst geen launchd-beheer. Startte de job te vroeg, terwijl 8812 nog bezet was, dan staat de
 job geladen zonder pid. De controle wordt dan ROOD: voer `launchctl kickstart gui/$(id -u)/nl.richardvanhooijdonk.werkplek-8812` uit en
-herhaal de controle. Blijft het ROOD, ga dan naar stap 3.
+herhaal de controle. Blijft het ROOD, ga dan naar stap 3. Exit 2 betekent dat de controle zelf mislukte (lsof, argv of een
+launchctl-fout die niet zegt dat de job ontbreekt); behandel dat als ROOD, nooit als 'niet geladen'.
 
 ## 3. Terugval bij een mislukte bootstrap of een rode controle
 
 ```zsh
-B=$HOME/toezicht-gereedschap/bin; V2B=$HOME/toezicht-gereedschap/rij-artikelen/trends-v2b
-launchctl bootout gui/$(id -u)/nl.richardvanhooijdonk.werkplek-8812 2>/dev/null
-mv $HOME/Library/LaunchAgents/nl.richardvanhooijdonk.werkplek-8812.plist $HOME/toezicht-gereedschap/launchagent-uit/
-REST=$(/usr/sbin/lsof -nP -t -iTCP:8812 -sTCP:LISTEN); [[ -n $REST ]] && { kill -TERM $REST; zsh $B/controle-8812.zsh vrij $REST; }
-cp -p $V2B/werkplek_server.py.voor-launchagent $V2B/werkplek_server.py   # alleen als de oude server terug moet
-cd /Users/richardvanhooijdonk/Developer/stack-director-recovery-048d59df && nohup env PYTHONDONTWRITEBYTECODE=1 /Users/richardvanhooijdonk/Developer/trend-pipeline/venv/bin/python /Users/richardvanhooijdonk/toezicht-gereedschap/rij-artikelen/trends-v2b/werkplek_server.py 8812 >> /Users/richardvanhooijdonk/toezicht-gereedschap/werkplek-8812.log 2>&1 < /dev/null &!
-sleep 3; zsh $B/controle-8812.zsh oud
+zsh $HOME/toezicht-gereedschap/bin/terugval-8812.zsh; print "terugval exit $?"   # 0 = TERUGGEZET
 ```
 
-De oude startregel is ongewijzigd, op twee punten na. `nohup ... &!` is nodig omdat de oorspronkelijke Claude-shell er niet meer is.
-`>>` vervangt `>`, zodat de log van de launchd-periode niet wordt gewist. Werkmap, interpreter, omgevingsvariabele, server en poort zijn
-gelijk aan de vastgelegde regel.
+`terugval-8812.zsh` voert de stappen in vaste volgorde uit en gaat pas door als de vorige stap bewezen geslaagd is. Bij de eerste fout
+meldt het `AFGEBROKEN bij stap <n>` en stopt het, vóór het terugzetten van de reservekopie en het starten van de oude server:
+
+1. `launchctl bootout` van de job. Daarna moet `controle-8812.zsh geenjob` GROEN zijn: alleen de launchctl-melding
+   `Could not find service "nl.richardvanhooijdonk.werkplek-8812"` telt als bewijs dat de job weg is. Is de job nog geladen, of geeft
+   launchctl een andere fout (domein, rechten, niet uitvoerbaar), dan stopt de terugval (exit 1 of 2) en blijft alles staan.
+2. De plist gaat met `mv` naar `~/toezicht-gereedschap/launchagent-uit/`, zodat hij bij de volgende login niet opnieuw laadt.
+3. `controle-8812.zsh wie` stelt vast wie er op 8812 luistert. Alleen een proces met argv `<trends-v2b>/werkplek_server.py 8812`
+   krijgt `kill -TERM`, en daarna moet `controle-8812.zsh vrij <pid>` GROEN zijn (pid weg én 8812 vrij). Een onbekende listener wordt
+   nooit gestopt. Een onbekende listener, een lsof- of argv-fout of een mislukte vrijgave breekt af.
+4. De reservekopie `werkplek_server.py.voor-launchagent` gaat terug naar `werkplek_server.py`.
+5. De oude server start met de vastgelegde startregel.
+6. `controle-8812.zsh oud` moet GROEN zijn: precies één listener, dat is de werkplekserver, en de job is bewezen niet geladen.
+
+Na `AFGEBROKEN`: los de gemelde oorzaak op (bijvoorbeeld de job alsnog met de hand uit launchd halen, of uitzoeken welk proces op 8812
+luistert) en draai het script opnieuw. Het is herhaalbaar: een plist die al weg is of een poort die al vrij is, telt als geslaagd.
+
+De oude startregel in stap 5 is ongewijzigd, op twee punten na. `nohup ... &!` is nodig omdat de oorspronkelijke Claude-shell er niet
+meer is. `>>` vervangt `>`, zodat de log van de launchd-periode niet wordt gewist. Werkmap, interpreter, omgevingsvariabele, server en
+poort zijn gelijk aan de vastgelegde regel:
+
+`cd /Users/richardvanhooijdonk/Developer/stack-director-recovery-048d59df && nohup env PYTHONDONTWRITEBYTECODE=1 /Users/richardvanhooijdonk/Developer/trend-pipeline/venv/bin/python /Users/richardvanhooijdonk/toezicht-gereedschap/rij-artikelen/trends-v2b/werkplek_server.py 8812 >> /Users/richardvanhooijdonk/toezicht-gereedschap/werkplek-8812.log 2>&1 < /dev/null &!`
 
 ## 4. Terugzetten later (de agent draait)
 
-Dit zijn dezelfde stappen als in stap 3. `launchctl bootout` stopt de job en zijn server. De plist gaat terug naar
-`~/toezicht-gereedschap/launchagent-uit/`, zodat hij bij de volgende login niet opnieuw laadt. Opnieuw activeren gaat met
-`mv` terug naar `~/Library/LaunchAgents/` gevolgd door de bootstrap uit stap 2. Controleer daarna met `controle-8812.zsh oud`: precies
-één listener en geen geladen job.
+Dit is hetzelfde script als in stap 3: `zsh $HOME/toezicht-gereedschap/bin/terugval-8812.zsh`. `launchctl bootout` stopt de job en
+zijn server. De plist gaat naar `~/toezicht-gereedschap/launchagent-uit/`, zodat hij bij de volgende login niet opnieuw laadt. Het
+script eindigt met `controle-8812.zsh oud`: precies één listener, die de werkplekserver is, en geen geladen job. Opnieuw activeren gaat
+met `mv` terug naar `~/Library/LaunchAgents/` gevolgd door de bootstrap uit stap 2.
 
 ## 5. Eén codepad en vastpinnen (bevinding 4)
 

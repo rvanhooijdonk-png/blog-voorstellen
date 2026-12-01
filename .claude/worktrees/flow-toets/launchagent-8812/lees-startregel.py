@@ -4,6 +4,9 @@ Leest argv en omgeving via sysctl KERN_PROCARGS2 (werkt waar 'ps' in de sandbox 
 Van de omgeving worden alleen de NAMEN getoond, plus de waarden van PATH, HOME, LANG en PYTHON*; nooit sleutels of tokens.
 
 Gebruik: /usr/bin/python3 -I lees-startregel.py <pid> [<pid> ...]
+       /usr/bin/python3 -I lees-startregel.py --is-server <serverpad> <poort> <pid>
+         exit 0 als argv van <pid> '<serverpad> <poort>' bevat (de werkplekserver), 1 als het een ander proces is,
+         2 als argv niet te lezen is (proces weg of geen rechten). Gebruikt door controle-8812.zsh (fix2 P1-3: alleen de eigen server stoppen).
 """
 import ctypes, ctypes.util, shlex, struct, subprocess, sys
 
@@ -27,6 +30,19 @@ def werkmap(pid: int) -> str:
     uit = subprocess.run(["/usr/sbin/lsof", "-a", "-p", str(pid), "-d", "cwd", "-Fn"], capture_output=True, text=True).stdout
     return next((r[1:] for r in uit.splitlines() if r.startswith("n")), "?")
 
+
+if sys.argv[1:2] == ["--is-server"]:
+    srv, poort, pid = sys.argv[2], sys.argv[3], int(sys.argv[4])
+    try:
+        _, argv, _ = procargs(pid)
+    except OSError as e:
+        print(f"argv van pid {pid} niet leesbaar: {e}")
+        sys.exit(2)
+    if any(a == srv and b == poort for a, b in zip(argv, argv[1:])):
+        print(f"pid {pid} is {srv} {poort}")
+        sys.exit(0)
+    print(f"pid {pid} is een ander proces: {shlex.join(argv)[:200]}")
+    sys.exit(1)
 
 for pid in map(int, sys.argv[1:]):
     exe, argv, env = procargs(pid)

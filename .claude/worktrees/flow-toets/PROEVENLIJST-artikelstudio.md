@@ -19,7 +19,9 @@ Richard (OW-126191): "Inspiratiepagina met top-generator. Na keuze topic gaat he
 | 5 | Werkplek artikelen: KIES items (onderzoek, ✕, terugzetten, log, autosave) | 1 | A01-A10, C02, C08, C09, D-groep | gebouwd (41/41 A, 10:52) + loopt (C10-C13) |
 | 6 | Beoordeel outline (verwerk alle doorgegeven specs) | 1 | C03, C06 | gebouwd / loopt |
 | 7 | SCHRIJVEN: artikel in de bestaande artikelwerkplaats, per artikel | 2 | G01-G04 | open (inventaris codex3 klaar) |
-| 8 | **N2 SCHRIJVEN: nieuwsbrief samenstellen** in de werkplek, met dezelfde flexibiliteit (modules, beelden, stats, opmerkingen, versies) | 2 | G11 | open |
+| 8 | **N2 SCHRIJVEN: nieuwsbrief samenstellen** in de werkplek, met dezelfde flexibiliteit (modules, beelden, stats, opmerkingen, versies) | 2 > Proefontwerp G13-G18 (codex3 13:4x): de volledige testlijst staat in rij/codex3/klaar/proefontwerp-g13-g18.rapport.md. De NO_GO betreft de huidige code (werkplek is een placeholder, de droogloop doet niets inhoudelijks); de lijst geldt voor de bouw in fase 2/3. site.json heeft geen themaclassificatie voor lezingen: G18 vraagt eerst een thema-indeling.
+
+| G11 | open |
 | 9 | Foutloze publicatie op WordPress (draft, controle, live alleen op Richards ja) | 3 | G05-G10, H09, H14 | open (PR #18 ONDERHOUD: Astra GO) |
 | 10 | **N3 Foutloze publicatie in Beehiiv in nieuwsbriefformat** (dezelfde poorten als WP) | 3 | G12 | open: route uitzoeken (zie G12) |
 | 11 | **A Engelse versie** van artikel en nieuwsbrief (NL eerst; ENG met eigen afwijkingen zoals in de outline-opzet) | 2-3 | G13 | open |
@@ -171,6 +173,8 @@ Richard (OW-126191): "Inspiratiepagina met top-generator. Na keuze topic gaat he
 | H16 | De bewaker meldt een back-up ouder dan 1 u (RPO), niet pas na 2 u | C1v4-P2-07 | X |
 
 ## R. Dekkingscontrole (codex2 dekking-proevenlijst-r2, 13:2x): ontbrekende bevindingen uit v1-v4, de flowtoets en de aanval
+> Meetbaarheid (codex1 13:4x, NO_GO): R04, R14, R19, R20, R31 en R32 missen bepalende acceptatiecriteria. De aangescherpte formuleringen, injecties en bewijzen staan in rij/codex1/klaar/meetbaarheid-r-proeven.rapport.md en gelden als bindende proeftekst voor deze zes. Tel bij onderzoek één taakdispatch en hoogstens één start per engine (C10).
+
 | id | proef | bron | fase |
 |---|---|---|---|
 | R01 | Laat de echte aanroepende scripts via de beperkte wrapper concept plaatsen én met bonnetje herstellen, topbeeld/publicatie herstellen en een gepubliceerd artikel bijwerken/herstellen. Vóór wijziging bestaat duurzaam herstelbewijs; bij ontbrekend bewijs wordt niet gewijzigd. Alle negatieve G05-proeven blijven groen. | C1v4 P1-01; F6.12; A-flow stap 5 | P |
