@@ -3,8 +3,10 @@
 // (3) een nieuwe map met werkplek.json komt er vanzelf op als kaart in de kolom Onderzoek, de rest byte-gelijk. Laatste regel: GROEN / ROOD.
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { execFileSync } from 'node:child_process';
 const W = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const orig = execFileSync('git', ['-C', W, 'show', 'cf030d2:werkplek-artikelen/index.html']).toString();
-const kaarten = JSON.parse(fs.readFileSync(path.join(W, 'werkplek-artikelen/kaarten.json'), 'utf8'));
+// sjabloon = cf030d2 plus de ene gedragsregel van 01-12 (TOEZICHT(4) OW-125919): 'Schrijven' met een localhost-werkplek opent top-level
+const orig = execFileSync('git', ['-C', W, 'show', 'cf030d2:werkplek-artikelen/index.html']).toString()
+  .replace("function stap(s){const i=ORDE.indexOf(cur.stap);", "function stap(s){if(s==='schrijven'&&/^http:\\/\\/(127\\.0\\.0\\.1|localhost)[:\\/]/.test(cur.schrijven||'')){location.href=cur.schrijven;return;}const i=ORDE.indexOf(cur.stap);");
+const kaarten = JSON.parse(fs.readFileSync(path.join(W, 'werkplek-artikelen/kaarten.json'), 'utf8')).map(k => k.k === 'trends' ? { ...k, schrijven: '../ai-trends-2027/artikel/' } : k);
 function draai(opzet) {
   const r = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-')); const o = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-o-'));
   fs.mkdirSync(path.join(r, 'werkplek-artikelen')); fs.mkdirSync(path.join(r, 'bin'));
