@@ -127,7 +127,47 @@
   leeg.textContent = outline ? 'Geen verwijderde onderdelen.' : 'Geen verwijderde items.';
   const tLog = document.createElement('button'); tLog.type = 'button'; tLog.className = 'wx-tab'; tLog.id = 'wx-tab-log';
   const logLijst = document.createElement('ol'); logLijst.id = 'wx-log'; logLijst.className = 'wx-log';
-  tabs.append(tLijst, tWeg, tLog);
+  // Exporteer mijn keuzes (proevenlijst D07, codex1 P1-05): alle bewaarde keuzes van deze site (bewaar:/weg:/log:) als JSON-bestand,
+  // met per pagina een bronhash (sha256 van de HTML zoals de server hem nu levert) en een vast browserprofiel-id, voor de import in de studio.
+  const tExp = document.createElement('button'); tExp.type = 'button'; tExp.className = 'wx-tab'; tExp.id = 'wx-export';
+  tExp.textContent = 'Exporteer mijn keuzes'; tExp.title = 'Bewaart al je keuzes van deze site als bestand (voor de overstap naar de studio)';
+  tExp.addEventListener('click', async () => {
+    tExp.disabled = true; tExp.textContent = 'Bezig…';
+    try {
+      // profiel-id moet duurzaam zijn: lukt opslaan niet, dan geen export (anders krijgt elke klik een ander profiel; codex3 P2-2)
+      let profiel = localStorage.getItem('profiel-id');
+      if (!profiel) {
+        const nieuw = crypto.randomUUID(); localStorage.setItem('profiel-id', nieuw);
+        if (localStorage.getItem('profiel-id') !== nieuw) throw new Error('profiel-id niet opgeslagen');
+        profiel = nieuw;
+      }
+      const per = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i); const m = /^(bewaar|weg|log):(.+)$/.exec(k || '');
+        if (!m) continue;
+        (per[m[2]] = per[m[2]] || {})[m[1]] = JSON.parse(localStorage.getItem(k) || 'null');
+      }
+      const paginas = [];
+      for (const [pad, sleutels] of Object.entries(per)) {
+        let bronhash = null;
+        try {
+          // alleen eigen origin, geen redirects (codex3 P2-1): een vreemde sleutel als 'bewaar://ander.host/x' mag geen verzoek naar buiten geven
+          const u = new URL(pad + '/', location.origin);
+          if (u.origin !== location.origin || !pad.startsWith('/') || pad.startsWith('//')) throw new Error('vreemd pad');
+          const r = await fetch(u.href, { cache: 'no-store', redirect: 'error', credentials: 'same-origin' });
+          if (r.ok) { const b = await crypto.subtle.digest('SHA-256', await r.arrayBuffer()); bronhash = [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join(''); }
+        } catch (e) { /* bronhash onbekend: de import zet deze pagina dan op 'onzeker' */ }
+        paginas.push({ pad, bronhash, ...sleutels });
+      }
+      const uit = { soort: 'blog-voorstellen-keuzes', versie: 1, profiel, tijd: new Date().toISOString(), herkomst: location.origin, paginas };
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(uit, null, 1)], { type: 'application/json' }));
+      a.download = 'mijn-keuzes-' + (profiel || 'onbekend').slice(0, 8) + '-' + uit.tijd.slice(0, 10) + '.json';
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      tExp.textContent = 'Geëxporteerd (' + paginas.length + ' pagina' + (paginas.length === 1 ? '' : "'s") + ')';
+    } catch (e) { tExp.textContent = 'Export mislukt'; } finally { tExp.disabled = false; }
+  });
+  tabs.append(tLijst, tWeg, tLog, tExp);
   eenheden[0].el.insertAdjacentElement('beforebegin', tabs);
   tabs.insertAdjacentElement('afterend', leeg);
   leeg.insertAdjacentElement('afterend', logLijst);
