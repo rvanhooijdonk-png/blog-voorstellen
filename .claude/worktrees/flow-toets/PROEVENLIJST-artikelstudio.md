@@ -1,4 +1,7 @@
-# Proevenlijst artikelstudio (acceptatietests, één per bevinding). WEBSITE, di 01-12-2026, 09:4x
+# Proevenlijst artikelstudio
+> Besluiten van Richard (OW-126115): het datamodel is Board v3 per artikel; toegang via Cloudflare Tunnel + Access; het github.io-board vervalt na de migratie; plafond 6 onderzoeksrondes per dag; Object Lock JA; de Mac blijft aan tot fase 4. Besluit 3 (OW-126132): onderzoek = claude3 (Opus + websearch) + codex2 (--search) + Gemini-API; outline = claude3. Alle vijf de besluiten voor fase 1 zijn genomen.
+> Extra opdracht (OW-126131): "Alles begint met 'over welke onderwerpen zal ik gaan schrijven'": briefing-invoer en de koppeling met het inspiratieboard (C11-C13).
+ (acceptatietests, één per bevinding). WEBSITE, di 01-12-2026, 09:4x
 Regel (OB-0757, TOEZICHT 09:3x): er komt geen ontwerp v5. Elke P1/P2 uit de toetsen op v1-v4 is hieronder een proef, en de bouw gaat tegen deze lijst. Een review gebeurt op code met draaiende proeven. Ontwerp v4 (flow-toets/ONTWERP-zelfbediening-board-v4.md) is alleen naslag.
 
 **Bronnen** (afkorting → rapport):
@@ -57,6 +60,11 @@ Regel (OB-0757, TOEZICHT 09:3x): er komt geen ontwerp v5. Elke P1/P2 uit de toet
 | C07 | Een kaart opent altijd het overzicht; alleen "Schrijven" opent de werkplek. Teruglinks naar het board | F1.4, F3.5 | M (live sinds fase 0) |
 | C08 | De tabs Lijst, Verwijderde items en Log, met terugzetten | OW-125949/125966 | M |
 | C09 | Na een nieuwe ronde komen weggeklikte items niet terug, en gekozen items behouden hun id | F2.7 | M |
+| C10 | Een onderzoeksronde loopt via drie uitvoerders (Opus+websearch op claude3, Codex --search op codex2, Gemini via de API) en levert drie aparte bronbestanden plus één samengevoegde, ontdubbelde lijst (zoals ai-trends-2027). Valt er één uit, dan staat dat zichtbaar en ontstaat er geen stille tweebronnenronde. Outline-maak gaat via één uitvoerder (claude3) | Richard, vaste regel onderzoek-multi-engine (15-11), TOEZICHT 10:5x | M (nep-uitvoerders) / X (echt) |
+| C11 | Briefing-invoer: de knop "Nieuw onderwerp" op het board opent een vrij veld (waarover wil ik schrijven, de invalshoek, de doelgroep, links). Opslaan maakt een kaart in kolom 1 Briefing (autosave, A-regels). Eén knop "Start onderzoek" start C10, idempotent (H01/H02) | OW-126131 | M |
+| C12 | Inspiratie → onderzoek: een item of een bundel van items van de inspiratiepagina (8797: #pub-nieuw, Ster, Uitwerken) wordt een briefingkaart met de items als bron (titel, link, samenvatting) en een eigen commentaarveld. De koppeling loopt via een **gedeelde inbox**: 8797 schrijft `inbox/inspiratie/<uuid>.json` (schema `artikelstudio-inspiratie` v1, atomisch tmp+rename), en de studio neemt het op (idempotent op uuid, zonder Origin-uitzondering). Op 8797 komt alleen één knop per item, achter een vlag (eigenaar studio2/keten). Proef op de Mac: een nep-schrijver levert 1 en 3 items, met dezelfde uuid twee keer, en een kapot bestand dat in quarantaine gaat | OW-126131 | M (studiokant) / keten (knop op 8797) |
+| C13 | Startscherm "Waarover ga ik schrijven?": (a) het vrije veld van C11, (b) de laatste sterren en uitwerkingen van de inspiratiepagina als suggesties, uit een alleen-lezen feed (`inbox/inspiratie-feed.json`, geschreven door 8797, of een GET op 8797 als de eigenaar die levert). Elke suggestie krijgt "Start onderzoek" (= C12). (c) de lopende artikelen met hun fase. Zonder feed: (b) zegt "geen suggesties", en de rest werkt | OW-126131 | M |
+| C14 | Topic-generator (OW-126138/9): "Ik wil schrijven over X" → hoogstens één verduidelijkingsvraag → 10-15 voorstellen (werktitel, invalshoek, waarom nu), met scores en een bron per score (bereik, actualiteit, marktvraag, verrassend, uniek, fit) en labels; drie engines; het leerbestand gaat mee; ✕ en "meer zoals dit" leren; elk voorstel wordt met één knop een briefingkaart (C11). **Kwaliteitspoort vóór de integratie:** een prototype op 3 echte onderwerpen, beoordeeld door Astra + Gemini, daarna Richards akkoord op de kwaliteit. Pas dan gaat de integratieproef in de studio in | OW-126138/9 | prototype (v3/topic-generator) → M na akkoord |
 
 ## D. Id's, import, migratie
 | id | proef | bron | fase |
@@ -89,7 +97,7 @@ Regel (OB-0757, TOEZICHT 09:3x): er komt geen ontwerp v5. Elke P1/P2 uit de toet
 | F03 | Back-upgeneratie gemaakt tijdens wijzigingen: herstel start, en `_rev`, WAL, taken en operatie-id's sluiten. Zonder COMPLEET wordt de generatie geweigerd | C1-P1-03 | X |
 | F04 | Rollback met 2 artikelen, één wijziging na de back-up en één lopende taak: daarna schrijft precies één omgeving, alle artikelen zijn bereikbaar en WP is nagegaan (RTO 4 u, RPO 1 u) | C1-P1-04, F6.11 | X |
 | F05 | Een onafhankelijke bewaker op een andere host meldt een gestopte studio, takenrij of cloudflared en een oude back-up aan TOEZICHT | C1-P2-03 | X |
-| F06 | B2: schrijven buiten de prefix, oude versies verwijderen en het bewaarbeleid wijzigen falen; Object Lock actief | C1-P2-04 | X |
+| F06 | B2: schrijven buiten de prefix, oude versies verwijderen en het bewaarbeleid wijzigen falen; **Object Lock actief op de back-upbucket** (Richard OW-126115: JA; in te stellen door VERHUIS): een verwijderpoging binnen de bewaartermijn faalt, ook met de beheersleutel | C1-P2-04, OW-126115 | X |
 | F07 | Een begrensd bestandssysteem, ook met uitputting van inodes: bij 80 % geen nieuwe taken en een melding, bij 90 % geen autosave en een rode melding; nooit "opgeslagen" na een fout | C1-P2-05 | X |
 | F08 | Accountmeter: het effectieve account is gelijk aan het verwachte. Een 401 of verlopen sessie zet op pauze en meldt aan TOEZICHT; er gebeurt geen login of logout | C1-P2-02, F6.4 | X |
 | F09 | Het pin van de codemodule staat in de opstartlog; er is geen import uit een levende worktree | F4.3 | X/W |
@@ -130,12 +138,12 @@ Regel (OB-0757, TOEZICHT 09:3x): er komt geen ontwerp v5. Elke P1/P2 uit de toet
 ## TRIAGE (TOEZICHT(4) 10:2x): wat moet er in fase 1, wat later, wat is restrisico
 **Maatstaf voor A:** Richard alleen, op de Mac, met 1 of 2 tabbladen. Er mag geen dataverlies zijn, geen dubbele betaalde ronde, geen dubbel WP-concept, en er moet herstel na een crash zijn en idempotentie bij een dubbelklik. Daarnaast de kern van het zelf bedienen (OW-125951), zonder welke het board niet bruikbaar is. **claude1 bouwt alleen tegen A.**
 
-### A: MOET voor fase 1 (41)
+### A: MOET voor fase 1 (45)
 | groep | ids | aantal |
 |---|---|---|
 | opslag en herstel | A01-A10 | 10 |
 | taken | B01, B02, B03, B04 (nep-uitvoerder), B07 | 5 |
-| zelf bedienen | C01 (nieuw artikel), C02, C03 (geen lege akkoorden), C06 (commentaar gaat mee: anders gaat invoer verloren), C07, C08, C09 | 7 |
+| zelf bedienen | C01 (nieuw artikel), C02, C03 (geen lege akkoorden), C06 (commentaar gaat mee: anders gaat invoer verloren), C07, C08, C09, C10 (onderzoek altijd met 3 engines), C11-C13 (briefing en inspiratie, OW-126131); C14 telt pas mee na Richards kwaliteitsakkoord | 11 |
 | import en id's (dataverlies bij de overstap) | D01-D08 | 8 |
 | veiligheid | E01 (Origin/CSRF: elke website in Richards browser kan anders naar 127.0.0.1 posten), E05 (XSS uit onderzoeksinhoud) | 2 |
 | statusmachine | H01, H02, H03, H04, H05, H06, H08, H11, H12 | 9 |
@@ -158,4 +166,4 @@ Regel (OB-0757, TOEZICHT 09:3x): er komt geen ontwerp v5. Elke P1/P2 uit de toet
 | C04 | Inline redenveld in plaats van window.prompt. Prompt werkt op de Mac (gemeten in Playwright en live 08:45); het iOS-iframe-risico is klein en de reden is optioneel. Herzien bij het eerste gebruik op een telefoon |
 | B08 | Zeven taaksoorten als harde lijst. Het is boekhouding; de soorten wp-* bestaan pas in fase 3 en worden daar per proef (G06-G10) afgedwongen |
 
-**Totaal: A 41 + B 33 + C 2 = 76** (61 oorspronkelijk + 15 nieuw in H). H13 is samengevoegd met H11.
+**Totaal: A 45 + B 33 + C 2 = 80** (61 oorspronkelijk + 15 nieuw in H + C10-C13). H13 is samengevoegd met H11.
