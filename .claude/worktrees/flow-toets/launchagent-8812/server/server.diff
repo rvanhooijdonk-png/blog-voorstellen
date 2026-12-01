@@ -1,0 +1,73 @@
+# server.diff: wijziging t.o.v. /Users/richardvanhooijdonk/toezicht-gereedschap/rij-artikelen/trends-v2b/werkplek_server.py
+# bron sha256 456c7c78d2b562571f1195a5e76ed778ff9ebe5cdf7accb327abca9690e3b00a (gemeten 2026-12-01 12:38:07)
+--- a/werkplek_server.py
++++ b/werkplek_server.py
+@@ -25,6 +25,7 @@
+ import copy
+ import contextlib
+ import difflib
++import errno
+ import hashlib
+ import html as _html
+ import io
+@@ -43,9 +44,36 @@
+ from pathlib import Path
+ 
+ HIER = Path(__file__).resolve().parent
+-CODE = Path.home() / "Developer/trend-pipeline/.claude/worktrees/studio2-20260928"
++CODE_CONF = HIER / "werkplek-code.conf"  # launchagent-8812 P2: de enige plek van het codepad; start-werkplek-8812.sh toetst hem via --controleer
++
++
++def _configfout(reden: str):
++    """launchagent-8812 P1: blijvende configuratiefout herkenbaar melden (exit 78, EX_CONFIG); het startscript maakt er een stop zonder herstart van."""
++    print(f"CONFIGFOUT {reden}", file=sys.stderr, flush=True)
++    sys.exit(78)
++
++
++def _lees_code(conf: Path = CODE_CONF) -> Path:
++    """Eén regel CODE=<absoluut pad> (commentaar met #); de map moet productie/fabriek bevatten."""
++    try:
++        regels = [r.strip() for r in conf.read_text(encoding="utf-8").splitlines()]
++    except OSError as e:
++        _configfout(f"{conf} niet leesbaar: {e.strerror}")
++    waarden = [r[5:].strip() for r in regels if r.startswith("CODE=")]
++    if len(waarden) != 1 or not waarden[0].startswith("/"):
++        _configfout(f"{conf}: verwacht precies één regel CODE=<absoluut pad>")
++    code = Path(waarden[0])
++    if not (code / "productie" / "fabriek").is_dir():
++        _configfout(f"codemap ontbreekt of is onvolledig: {code}")
++    return code
++
++
++CODE = _lees_code()
+ sys.path.insert(0, str(CODE))
+-from productie.fabriek import beeld, beeldbron, kosten  # noqa: E402
++try:
++    from productie.fabriek import beeld, beeldbron, kosten  # noqa: E402
++except ImportError as _e:
++    _configfout(f"import uit {CODE} mislukt: {_e}")
+ 
+ MEDIA = HIER / "werkplek-media"
+ STAND = HIER / "werkplek-stand.json"        # Richards keuzes, server-side (TOEZICHT 23-11: niet in localStorage)
+@@ -4337,8 +4365,18 @@
+ 
+ 
+ if __name__ == "__main__":
++    if sys.argv[1:] == ["--controleer"]:  # launchagent-8812: dezelfde configuratie en imports als een echte start, zonder poort of werkers
++        print(f"werkplek: configuratie in orde (CODE={CODE})")
++        sys.exit(0)
+     poort = int(sys.argv[1]) if len(sys.argv) > 1 else 8812
+-    print(f"werkplek: http://127.0.0.1:{poort}/module-werkplek.html")
++    try:  # launchagent-8812 P1: eerst de poort binden; die binding is de grens tegen een tweede server, voor elke startwijze
++        server = ThreadingHTTPServer(("127.0.0.1", poort), Handler)
++    except OSError as e:
++        if e.errno != errno.EADDRINUSE:
++            raise
++        print(f"werkplek: 127.0.0.1:{poort} is al bezet; gestopt zonder werkers", flush=True)
++        sys.exit(0)
++    print(f"werkplek: http://127.0.0.1:{poort}/module-werkplek.html", flush=True)
+     laad_sessies()  # open pagina's blijven werken na een herstart
+-    start_verwerkers(threading.Event())  # de wachtrij loopt vanzelf, met 3 werkers
+-    ThreadingHTTPServer(("127.0.0.1", poort), Handler).serve_forever()
++    start_verwerkers(threading.Event())  # de wachtrij loopt vanzelf, met 3 werkers; pas na de binding
++    server.serve_forever()

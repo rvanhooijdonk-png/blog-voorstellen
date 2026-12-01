@@ -1,0 +1,17 @@
+# Vastgelegd 2026-12-01 12:43:49 met: /usr/bin/python3 -I lees-startregel.py 39745 39743 (sysctl KERN_PROCARGS2 + lsof cwd; ps is in de sandbox geweigerd)
+pid 39745
+  uitvoerbaar: /opt/homebrew/Cellar/python@3.13/3.13.15/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python
+  werkmap:     /Users/richardvanhooijdonk/Developer/stack-director-recovery-048d59df
+  argv:        /opt/homebrew/Cellar/python@3.13/3.13.15/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python /Users/richardvanhooijdonk/toezicht-gereedschap/rij-artikelen/trends-v2b/werkplek_server.py 8812
+  env PATH=/opt/homebrew/opt/libpq/bin:/opt/homebrew/opt/node@24/bin:/opt/homebrew/opt/python@3.13/libexec/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/Users/richardvanhooijdonk/Library/Application Support/waveterm/bin:/opt/homebrew/opt/node@24/bin:/opt/homebrew/opt/python@3.13/libexec/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/opt/homebrew/bin
+  env HOME=/Users/richardvanhooijdonk
+  env LANG=nl_NL.UTF-8
+  env PWD=/Users/richardvanhooijdonk/Developer/stack-director-recovery-048d59df
+  env PYTHONDONTWRITEBYTECODE=1
+  env __PYVENV_LAUNCHER__=/Users/richardvanhooijdonk/Developer/trend-pipeline/venv/bin/python
+  env-namen:   OSLogRateLimit MallocNanoZone USER COMMAND_MODE __CFBundleIdentifier PATH LOGNAME SSH_AUTH_SOCK HOME SHELL TMPDIR __CF_USER_TEXT_ENCODING XPC_SERVICE_NAME XPC_FLAGS WAVETERM WAVETERM_VERSION LANG TERM TERM_PROGRAM COLORTERM SHLVL PWD OLDPWD CLAUDE_CONFIG_DIR CLAUDE_SECURESTORAGE_CONFIG_DIR CODEX_HOME HOMEBREW_PREFIX HOMEBREW_CELLAR HOMEBREW_REPOSITORY FPATH INFOPATH WAVETERM_BLOCKID WAVETERM_CONN WAVETERM_TABID WAVETERM_WORKSPACEID WAVETERM_CLIENTID WAVETERM_JWT CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION CLAUDE_CODE_NO_FLICKER NoDefaultCurrentDirectoryInExePath COREPACK_ENABLE_AUTO_PIN AI_AGENT CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN GIT_EDITOR CLAUDE_CODE_EXECPATH CLAUDECODE CLAUDE_CODE_SESSION_ID CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_SESSION_ATTENDED CLAUDE_PID CLAUDE_EFFORT _ PYTHONDONTWRITEBYTECODE __PYVENV_LAUNCHER__ ptr_munge main_stack executable_file dyld_file executable_cdhash executable_boothash th_port security_config
+pid 39743
+  uitvoerbaar: /bin/zsh
+  werkmap:     /Users/richardvanhooijdonk/Developer/stack-director-recovery-048d59df
+  argv:        /bin/zsh -c 'source /Users/richardvanhooijdonk/.claude-sleutel-claude1/shell-snapshots/snapshot-zsh-1795776183431-2v8nm9.sh 2>/dev/null || true && setopt NO_EXTENDED_GLOB NO_BARE_GLOB_QUAL 2>/dev/null || true && { \builtin unalias -- '"'"'unsetenv'"'"'; \builtin unset -f -- '"'"'unsetenv'"'"'; } >/dev/null 2>&1 || true && eval '"'"'env PYTHONDONTWRITEBYTECODE=1 /Users/richardvanhooijdonk/Developer/trend-pipeline/venv/bin/python /Users/richardvanhooijdonk/toezicht-gereedschap/rij-artikelen/trends-v2b/werkplek_server.py 8812 > /Users/richardvanhooijdonk/toezicht-gereedschap/werkplek-8812.log 2>&1'"'"' < /dev/null && pwd -P >| /tmp/claude-3439-cwd'
+  env-namen:   
