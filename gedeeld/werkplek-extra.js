@@ -50,7 +50,12 @@
   }, true);
   document.addEventListener('click', (ev) => {
     const b = ev.target.closest && ev.target.closest('.k-kies, #wis'); if (herstellen || !b) return;
-    setTimeout(() => { bewaar.gek = [...document.querySelectorAll('.tr.gek[data-n]')].map((t) => t.dataset.n); bewaarNu(); }, 0);
+    setTimeout(() => {
+      bewaar.gek = [...document.querySelectorAll('.tr.gek[data-n]')].map((t) => t.dataset.n);
+      // 'Wis keuze' leegt ook de commentaarvelden: de actuele tekst van alle velden opnieuw vastleggen (Astra r4 P2-1)
+      if (b.id === 'wis') document.querySelectorAll('textarea').forEach((t) => { if (t.id !== 'wx-wens') bewaar.tekst[veldSleutel(t)] = t.value; });
+      bewaarNu();
+    }, 0);
   }, true);
   const herstel = () => {
     herstellen = true;
@@ -67,6 +72,9 @@
         const r = document.querySelector('input[type=radio][name="' + CSS.escape(naam) + '"][value="' + CSS.escape(waarde) + '"]');
         if (r && !r.checked) r.click();
       }
+      // 'Kies titel n' (onderzoekspagina's met .t-kies) schrijft 'Titel n. ' vooraan #alg; de knopstatus volgt uit die tekst (Astra r4 P2-2)
+      const alg = document.getElementById('alg'); const m = alg && /^Titel (\d+)\./.exec(alg.value);
+      if (m) document.querySelectorAll('.t-kies').forEach((x) => { x.textContent = x.dataset.t === m[1] ? '✓ Titel ' + x.dataset.t + ' gekozen' : 'Kies titel ' + x.dataset.t; });
     } finally { herstellen = false; }
   };
   // Log (Richard OW-125966): alle acties met tijd, achter een eigen tab; per artikel in localStorage
