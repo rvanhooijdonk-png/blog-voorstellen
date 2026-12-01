@@ -7,12 +7,12 @@ alleen /srv/studio/data back-upt. Alleen standaardbibliotheek; draai met python3
             VERHUIS brengt code/ naar /srv/studio/code/werkplek-498ed08d en data/ naar /srv/studio/data/werkplek/boven, via de eigen route.
   controleer (AX42 of Mac) na plaatsen: code = MANIFEST (73/73) en = CODE.sha256 (geen bestand te veel of te weinig); data = DATA.sha256
             (of met --data-bestaand: alleen de vorm, voor een draaiende werkplek); nergens code in data en geen data in code.
-  lijst     sha256-lijst van een map (voor de terugweg: DATA-TERUG.sha256 van /srv/studio/data/werkplek/boven).
+  lijst     sha256-lijst van een map, zonder WEG (voor de terugweg: DATA-TERUG.sha256 van /srv/studio/data/werkplek/boven).
   terug     (Mac) teruggekomen data in de rij-artikelen-boom zetten; huidige databestanden eerst opzij (niets gewist). Standaard droog.
 
 Indeling (regels in deze volgorde, pad relatief t.o.v. de rij-artikelen-wortel):
-  WEG   niet verhuizen: __pycache__/, .pytest_cache/, *.pyc, .DS_Store, trends-v2b/.werkplek-sessies (sessies NIET: runtime, de server
-        maakt ze opnieuw), trends-v2b/.lock-* en *.dood.* (sloten van een draaiende server).
+  WEG   niet verhuizen: __pycache__/, .pytest_cache/, *.pyc, .DS_Store, elke .werkplek-sessies (sessies NIET: runtime, de server
+        maakt ze opnieuw; ook in artikelen/<slug>/), .lock-* en *.dood.* (sloten van een draaiende server).
   DATA  alles onder <maker>/uit/ (makeruitvoer die de server via /uit/ toont) en alles onder de staatmappen van trends-v2b: uitingen/,
         artikelen/, werkplek-media/, wp-concept/, a2-fotos/ (ongeacht de extensie: daar schrijft de server).
   CODE  trends-v2b-bestanden uit MANIFEST.sha256 (stand 498ed08d) en overige trends-v2b-bestanden met een programma-extensie
@@ -72,9 +72,8 @@ def soort(rel: str, man: dict) -> str:
     naam = delen[-1]
     if any(d in ("__pycache__", ".pytest_cache") for d in delen) or naam.endswith(".pyc") or naam == ".DS_Store":
         return "WEG"
-    if delen[0] == "trends-v2b" and len(delen) >= 2 and (delen[1] == ".werkplek-sessies" or delen[1].startswith(".lock-")
-                                                         or ".dood." in delen[1]):
-        return "WEG"
+    if delen[0] == "trends-v2b" and (naam == ".werkplek-sessies" or any(d.startswith(".lock-") or ".dood." in d for d in delen[1:])):
+        return "WEG"  # ook in artikelen/<slug>/: elk artikel heeft eigen sessies en sloten
     if delen[0] in MAKERS:
         return "DATA" if len(delen) >= 3 and delen[1] == "uit" else "NIET"  # makercode hoort niet bij de werkplek
     if delen[0] != "trends-v2b":
@@ -248,7 +247,8 @@ def controleer(a) -> int:
 
 
 def lijst(a) -> int:
-    schrijf_lijst(Path(a.uit), {rel: sha(p) for rel, p in inhoud(Path(a.map)).items() if p.is_file() and not p.is_symlink()})
+    schrijf_lijst(Path(a.uit), {rel: sha(p) for rel, p in inhoud(Path(a.map)).items()  # sessies en sloten (WEG) gaan niet mee terug
+                                if p.is_file() and not p.is_symlink() and soort(rel, {}) != "WEG"})
     print(f"LIJST {a.uit}: {len(lees_lijst(Path(a.uit)))} bestanden")
     return 0
 

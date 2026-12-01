@@ -38,7 +38,7 @@ Dat beslist `indeling.py`. De regels gaan in deze volgorde:
 
 | soort | wat | gaat naar |
 |---|---|---|
-| WEG | `__pycache__/`, `.pytest_cache/`, `*.pyc`, `.DS_Store`, **`.werkplek-sessies` (sessies NIET)**, `.lock-*`, `*.dood.*` | nergens (de server maakt sessies en sloten zelf opnieuw) |
+| WEG | `__pycache__/`, `.pytest_cache/`, `*.pyc`, `.DS_Store`, **elke `.werkplek-sessies`, ook in `artikelen/<slug>/` (sessies NIET)**, `.lock-*`, `*.dood.*` | nergens (de server maakt sessies en sloten zelf opnieuw) |
 | DATA | alles onder `<maker>/uit/` (social-linkedin, infographic, keynote-dias, explainer, ebook) en alles onder `trends-v2b/{uitingen,artikelen,werkplek-media,wp-concept,a2-fotos}/` | `/srv/studio/data/werkplek/boven/` |
 | CODE | de 73 bestanden uit MANIFEST 498ed08d, plus de overige `trends-v2b`-bestanden met de extensie `.py .html .js .cjs .mjs .css .sh .conf` (of een `*.py.voor-*`-reservekopie) | `/srv/studio/code/werkplek-498ed08d/` |
 | DATA | al het overige in `trends-v2b`: `werkplek-stand.json`, `werkplek-keten.json`, `werkplek-taken.jsonl`, `v5_writer.json`, kosten, kanaal, verzoeken, akkoorden, artikelteksten, logs en beelden | `/srv/studio/data/werkplek/boven/` |

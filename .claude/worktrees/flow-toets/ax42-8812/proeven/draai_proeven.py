@@ -510,11 +510,13 @@ def proef_terugzet(log):
         (ax42 / "trends-v2b/werkplek-stand.json").write_text(json.dumps(stand, ensure_ascii=False))
         (ax42 / "trends-v2b/artikelen/proef-ax42").mkdir(parents=True)
         (ax42 / "trends-v2b/artikelen/proef-ax42/werkplek-stand.json").write_text("{}")
+        (ax42 / "trends-v2b/artikelen/proef-ax42/.werkplek-sessies").write_text("sessie\n")  # sessies NIET: gaat niet mee terug
+        (ax42 / "trends-v2b/.werkplek-sessies").write_text("sessie\n")
         weg = sorted((ax42 / "trends-v2b/uitingen").iterdir())[0]
         weg_rel = weg.relative_to(ax42).as_posix()
         weg.unlink()
         rc, _ = draai(log, [sys.executable, "-I", PAKKET / "indeling.py", "lijst", "--map", ax42, "--uit", tmp / "DATA-TERUG.sha256"])
-        log.eis("lijst DATA-TERUG.sha256 gemaakt", rc == 0)
+        log.eis("lijst DATA-TERUG.sha256 gemaakt, zonder sessies", rc == 0 and ".werkplek-sessies" not in (tmp / "DATA-TERUG.sha256").read_text())
         args = [sys.executable, "-I", PAKKET / "indeling.py", "terug", "--rij", rij, "--data", ax42, "--lijst", tmp / "DATA-TERUG.sha256",
                 "--manifest", MANIFEST]
         stand_voor = indeling.sha(rij / "trends-v2b/werkplek-stand.json")
