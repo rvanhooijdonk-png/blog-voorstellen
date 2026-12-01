@@ -1,9 +1,22 @@
-# Cloudflare voor de artikelstudio: klikinstructie voor Richard (10-15 minuten, wo 02-12)
+# Cloudflare voor de artikelstudio: CONTROLELIJST voor Richard (5-15 minuten, wo 02-12)
 Doel: het board op de AX42 is via `https://studio.<jouw-domein>` bereikbaar, alleen voor jou, met een inlogcode per e-mail. Er komt geen open poort.
 
-**Begin hier:** open dash.cloudflare.com en ga naar **Websites**. Staat **richardvanhooijdonk.com** of **vanhooijdonk.com** erin?
-- **Ja → stap A:** je gebruikt dat domein met het subdomein `studio.` (bijvoorbeeld `studio.vanhooijdonk.com`). Ga verder met stap 1.
-- **Nee → stap B:** een apart werkdomein. **Verander niets aan de nameservers van je live site**: dat raakt je website en je mail. Zet in plaats daarvan een eigen werkdomein in Cloudflare (een bestaand of een nieuw domein; een aankoop beslis en doe je zelf) en ga daarmee verder met stap 1.
+**Je zei: "is al ingericht" (OW-126687).** Gebruik dit dan eerst als controlelijst. Je hoeft alleen te bouwen wat ontbreekt.
+
+| # | controleer in dash.cloudflare.com | staat er? | zo nee |
+|---|---|---|---|
+| 1 | **Websites:** welk domein is actief? (richardvanhooijdonk.com staat bij TransIP volgens onze notities; staat het tóch in Cloudflare, of een ander domein?) | domein: … | stap A of B hieronder |
+| 2 | **Zero Trust → Networking → Tunnels:** een tunnel voor de AX42, status *Healthy*? Welke naam? | naam: … | stap 4 |
+| 3 | **Routes / Published applications** van die tunnel: `studio.<domein>` → 127.0.0.1:8830 en `werkplek.<domein>` → 127.0.0.1:8812, allebei met **Protect with Access**? | ja/nee | stap 5 |
+| 4 | **Access → Applications:** apps voor studio. en werkplek., policy alleen jouw e-mail, login One-time PIN? | ja/nee | stappen 2-3 |
+| 5 | **Integrations → Identity providers:** One-time PIN aanwezig? | ja/nee | stap 2 |
+| 6 | **Oude poging** `dashboard-api.richardvanhooijdonk.com` (20-09, toen geblokkeerd): bestaat die nog als route of app? | ja/nee | niets doen; meld het, dan kijkt VERHUIS mee |
+
+Stuur daarna aan TOEZICHT: "cloudflare: domein <…>, tunnel <naam>, studio ja/nee, werkplek ja/nee, Access ja/nee". Ontbreekt er iets, volg dan de stappen hieronder alleen voor dat deel.
+
+**Domeinkeuze, als 1 nog open is:** staat **richardvanhooijdonk.com** of **vanhooijdonk.com** actief in Cloudflare?
+- **Ja → stap A:** gebruik dat domein met het subdomein `studio.`.
+- **Nee → stap B:** gebruik een apart werkdomein. **Verander niets aan de nameservers van je live site** (die staan bij TransIP): dat raakt je website en je mail.
 
 ## Stappen (volgorde is belangrijk: eerst de beveiliging, dan pas de route)
 1. **Zero Trust openen:** in dash.cloudflare.com, linkerbalk **Zero Trust**. Kies bij de eerste keer een teamnaam (bijvoorbeeld `vanhooijdonk`) en het **Free**-plan. Vraagt Cloudflare een betaalmethode, dan is dat jouw keuze; het Free-plan kost niets.

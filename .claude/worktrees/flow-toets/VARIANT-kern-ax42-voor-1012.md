@@ -50,3 +50,15 @@ De harde grens is nu **vr 18-12**: de kern draait en is getest op de AX42, de Ma
 - **blog-seo-geo:** rondes-wachtrij.sh en proef-en-commit.sh;
 - **Backblaze** (bzserv): de back-up van de Mac zelf; die valt weg als de Mac uit staat (de webdienst-back-ups lopen al via VPS → B2);
 - **AX42-kopieerroutes** (alleen vanaf de Mac; regel: geen nieuwe routes zonder Richard).
+
+## Golf C: kanalen en toezicht op de AX42 (TOEZICHT 15:1x)
+Punt 1 (alle Claude-kanaalsessies, TOEZICHT inbegrepen, met wekkers en berichten) en punt 2 (de v3-rij met lopers en wachters) uit de lijst hierboven verhuizen als **golf C** naar de AX42, samen met VERHUIS (groep B).
+- **Eigen proef C-24u:** **24 uur draaien met de Mac UIT**, met kanalen, TOEZICHT-ronde, rij, wachters en keten-nacht op de AX42. Geslaagd = in die 24 uur minstens één bouw → review → GO → merge door de rij, een uurmelding van TOEZICHT, en geen enkele taak die op de Mac wacht.
+- **Venster:** de proef start uiterlijk **zo 13-12 15:00** en eindigt uiterlijk **ma 14-12 15:00**, vóór Richards klikpad en ruim vóór de E2E van di 15-12.
+- **Voorwaarden:** de claude- en codex-sessies werken op de AX42 zonder nieuwe inlog (anders herlogin door Richard vóór 11-12); berichten tussen kanalen lopen over een route zonder /tmp/cc-socks van de Mac; de wekkers draaien als systemd-timers of eigen lussen op de AX42.
+
+### Antwoord VERHUIS (01-12 15:2x; ~/toezicht-gereedschap/VERHUIS_ANTWOORD_GOLF_C_20261201.md)
+- **Groep B is de keten** (keten-nacht en dergelijke; overzetten wo 02-12), niet de kanalen. Golf C (kanalen, TOEZICHT, v3-rij, 8812, wachters) komt daar bovenop. **Op de AX42 draait nu geen enkele kanaalsessie, wekker, v3-rij, 8812 of TOEZICHT-wachter.**
+- **Accounts:** de sleutels van claude1-4 en codex1-4 staan op de AX42, maar of ze werken is niet gemeten. Toets per account uiterlijk **do 03-12**; een herlogin door Richard uiterlijk **vr 11-12**.
+- **Berichtroute:** een postbus op de AX42 (`/srv/kanalen/postbus/<kanaal>/in/`) plus een GitHub-spiegel om mee te lezen.
+- **Schijf AX42:** 86% vol (61 GB vrij). De studio (~16 MB) en de werkplekmedia passen, maar klonen of de rij op de AX42 vragen een eigen schijfgrens en opruimregel.
