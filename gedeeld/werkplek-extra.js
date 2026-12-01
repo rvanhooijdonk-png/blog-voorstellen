@@ -20,6 +20,16 @@
     } catch (e) { return {}; }
   };
   const weg = lees();
+  // Log (Richard OW-125966): alle acties met tijd, achter een eigen tab; per artikel in localStorage
+  const logSleutel = 'log:' + art;
+  const logLees = () => { try { return JSON.parse(localStorage.getItem(logSleutel) || '[]'); } catch (e) { return []; } };
+  const logBoek = logLees();
+  const log = (actie, wat) => {
+    const nu = new Date(); const tw = (x) => String(x).padStart(2, '0');
+    logBoek.push({ t: nu.getFullYear() + '-' + tw(nu.getMonth() + 1) + '-' + tw(nu.getDate()) + ' ' + tw(nu.getHours()) + ':' + tw(nu.getMinutes()), a: actie, w: wat || '' }); // lokale tijd
+    try { localStorage.setItem(logSleutel, JSON.stringify(logBoek)); } catch (e) { /* alleen deze sessie */ }
+    if (typeof toon === 'function') toon();
+  };
   const schrijf = () => { try { localStorage.setItem(sleutel, JSON.stringify(weg)); } catch (e) { /* geen opslag: alleen deze sessie */ } };
   const stijl = document.createElement('style');
   stijl.textContent = '.wx-x{margin-left:6px;border:1px solid #c9c2b8;background:#fff;border-radius:6px;cursor:pointer;font-size:12px;line-height:1;padding:3px 6px;color:#8a4b2a}'
@@ -27,11 +37,11 @@
     + '.wx-blok textarea{width:100%;min-height:48px;font:inherit;margin:6px 0}.wx-regel{font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap;margin-top:6px}'
     + '.wx-tabs{display:flex;gap:6px;margin:10px 0}.wx-tab{border:1px solid #c9c2b8;background:#fff;border-radius:16px;padding:4px 12px;cursor:pointer;font:inherit;font-size:13px}'
     + '.wx-tab.act{background:#2b2b2b;color:#fff;border-color:#2b2b2b}.wx-info{font-size:12px;color:#8a4b2a;margin:4px 0}.wx-terug{margin-left:8px}'
-    + '.wx-leeg{color:#777;font-size:13px;margin:8px 0}';
+    + '.wx-leeg{color:#777;font-size:13px;margin:8px 0}.wx-log{font-size:12px;color:#444;margin:8px 0 8px 18px}';
   document.head.appendChild(stijl);
   const label = (n) => (String(n).startsWith('§') ? '' : '#') + n;
   const wegTekst = () => Object.entries(weg).map(([n, v]) => label(n) + (v.r ? ' (' + v.r + ')' : '')).join(', ');
-  const vandaag = () => new Date().toISOString().slice(0, 10);
+  const vandaag = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const items = [...document.querySelectorAll('.tr[data-n]')].map((el) => ({ n: el.dataset.n, el }));
   const nieuw = document.getElementById('nieuw');
   const secties = items.length ? [] : [...document.querySelectorAll('section.blok.sec')].map((el) => {
@@ -58,9 +68,12 @@
   const tWeg = document.createElement('button'); tWeg.type = 'button'; tWeg.className = 'wx-tab'; tWeg.id = 'wx-tab-weg';
   const leeg = document.createElement('p'); leeg.className = 'wx-leeg'; leeg.id = 'wx-leeg';
   leeg.textContent = outline ? 'Geen verwijderde onderdelen.' : 'Geen verwijderde items.';
-  tabs.append(tLijst, tWeg);
+  const tLog = document.createElement('button'); tLog.type = 'button'; tLog.className = 'wx-tab'; tLog.id = 'wx-tab-log';
+  const logLijst = document.createElement('ol'); logLijst.id = 'wx-log'; logLijst.className = 'wx-log';
+  tabs.append(tLijst, tWeg, tLog);
   eenheden[0].el.insertAdjacentElement('beforebegin', tabs);
   tabs.insertAdjacentElement('afterend', leeg);
+  leeg.insertAdjacentElement('afterend', logLijst);
 
   for (const e of eenheden) {
     const x = document.createElement('button'); x.type = 'button'; x.className = 'wx-x'; x.textContent = '✕'; x.dataset.wx = e.n;
@@ -69,12 +82,12 @@
       ev.stopPropagation();
       const r = window.prompt(x.title + ' ' + label(e.n) + '. Reden (optioneel):', '');
       if (r === null) return;
-      weg[e.n] = { r: (r || '').trim(), d: vandaag() }; schrijf(); toon();
+      weg[e.n] = { r: (r || '').trim(), d: vandaag() }; schrijf(); log(outline ? 'eruit' : 'weg', label(e.n) + (weg[e.n].r ? ' (' + weg[e.n].r + ')' : '')); toon();
     });
     const info = document.createElement('div'); info.className = 'wx-info';
     const infoTekst = document.createElement('span');
     const terug = document.createElement('button'); terug.type = 'button'; terug.className = 'wx-terug'; terug.textContent = 'Terugzetten'; terug.dataset.wxTerug = e.n;
-    terug.addEventListener('click', (ev) => { ev.stopPropagation(); delete weg[e.n]; schrijf(); toon(); });
+    terug.addEventListener('click', (ev) => { ev.stopPropagation(); delete weg[e.n]; schrijf(); log('teruggezet', label(e.n)); toon(); });
     info.append(infoTekst, terug);
     const kop = outline ? (e.el.querySelector('h3') || e.el) : (e.el.querySelector('.nrk') || e.el);
     kop.appendChild(x);
@@ -86,11 +99,14 @@
   function toon() {
     const aantal = Object.keys(weg).length;
     tWeg.textContent = (outline ? 'Verwijderde onderdelen' : 'Verwijderde items') + ' (' + aantal + ')';
-    tLijst.classList.toggle('act', tab === 'lijst'); tWeg.classList.toggle('act', tab === 'weg');
+    tLog.textContent = 'Log (' + logBoek.length + ')';
+    tLijst.classList.toggle('act', tab === 'lijst'); tWeg.classList.toggle('act', tab === 'weg'); tLog.classList.toggle('act', tab === 'log');
+    logLijst.style.display = tab === 'log' ? '' : 'none';
+    logLijst.replaceChildren(...logBoek.slice().reverse().map((r) => { const li = document.createElement('li'); li.textContent = r.t + ' · ' + r.a + (r.w ? ': ' + r.w : ''); return li; }));
     leeg.style.display = tab === 'weg' && !aantal ? '' : 'none';
     for (const e of eenheden) {
       const isWeg = e.n in weg;
-      e.el.style.display = (tab === 'lijst') !== isWeg ? '' : 'none';
+      e.el.style.display = tab !== 'log' && (tab === 'lijst') !== isWeg ? '' : 'none';
       e.x.style.display = isWeg ? 'none' : '';
       e.info.style.display = isWeg ? '' : 'none';
       if (isWeg) e.infoTekst.textContent = 'Verwijderd' + (weg[e.n].d ? ' op ' + weg[e.n].d : '') + (weg[e.n].r ? ': ' + weg[e.n].r : '');
@@ -100,6 +116,21 @@
   }
   tLijst.addEventListener('click', () => { tab = 'lijst'; toon(); });
   tWeg.addEventListener('click', () => { tab = 'weg'; toon(); });
+  tLog.addEventListener('click', () => { tab = 'log'; toon(); });
+  // bestaande knoppen en velden loggen zonder hun werking te raken (vangen in de opvangfase)
+  document.addEventListener('click', (ev) => {
+    const b = ev.target.closest && ev.target.closest('button'); if (!b || b.className.startsWith('wx-')) return;
+    if (b.classList.contains('k-kies')) { const tr = b.closest('.tr[data-n]'); log(tr && tr.classList.contains('gek') ? 'ontkozen' : 'gekozen', tr ? '#' + tr.dataset.n : ''); }
+    else if (b.id === 'akk') log('akkoord', b.textContent.trim());
+    else if (b.id === 'nieuw') log('nieuwe versie', '');
+    else if (b.id === 'wis') log('keuze gewist', '');
+    else if (b.id === 'wx-nieuw' || b.id === 'wx-opnieuw') { /* eigen log hieronder */ }
+  }, true);
+  document.addEventListener('change', (ev) => {
+    const t = ev.target; if (!t || t.tagName !== 'TEXTAREA' || t.id === 'wx-wens') return;
+    const tr = t.closest('.tr[data-n]'); const sec = t.closest('[data-id]');
+    log('commentaar', (tr ? '#' + tr.dataset.n : sec ? sec.dataset.id : 'algemeen') + ': ' + t.value.trim().slice(0, 120));
+  }, true);
 
   if (!outline) {
     const blok = document.createElement('div'); blok.className = 'wx-blok'; blok.id = 'wx-blok';
@@ -109,6 +140,7 @@
     document.getElementById('wx-nieuw').addEventListener('click', () => {
       const gekozen = [...document.querySelectorAll('.tr.gek[data-n]')].filter((t) => !(t.dataset.n in weg)).map((t) => '#' + t.dataset.n);
       const wens = document.getElementById('wx-wens').value.trim();
+      log('nieuwe onderwerpen', document.getElementById('wx-wens').value.trim());
       document.getElementById('wx-regel').textContent = 'NIEUWE RONDE ' + titel + ': behoud gekozen ' + (gekozen.join(', ') || '-')
         + '; weg ' + (wegTekst() || '-') + '; wens: "' + (wens || '-') + '"';
     });
@@ -116,6 +148,7 @@
     const opnieuw = document.createElement('button'); opnieuw.type = 'button'; opnieuw.id = 'wx-opnieuw'; opnieuw.textContent = '⟲ Maak opnieuw';
     nieuw.insertAdjacentElement('afterend', opnieuw);
     opnieuw.addEventListener('click', () => {
+      log('maak opnieuw', wegTekst());
       plak.textContent = 'OUTLINE OPNIEUW ' + titel + ': geheel nieuwe outline' + (Object.keys(weg).length ? ', zonder ' + wegTekst() : '');
     });
   }
