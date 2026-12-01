@@ -1,0 +1,56 @@
+# artikelstudio-8830.service (ax42-8830): de artikelstudio (board, onderzoek, outline, topic-generator) als systemd-dienst op de AX42.
+# Geplaatst door installeer-ax42-8830.py --echt in /etc/systemd/system/ (tmp + mv, met reserve); niet met de hand bewerken.
+#
+# Exitafspraak: 78 = CONFIGFOUT (env of credential): RestartPreventExitStatus=78, de unit staat 'failed' met status 78.
+#   243 = een credentialbestand ontbreekt (systemd); anders Restart=on-failure na 5 s, hooguit 5 keer per 10 minuten.
+# Paden:
+#   /srv/studio/code/artikelstudio          symlink -> artikelstudio-<stand>: de code, precies CODE.sha256; root:studio, alleen-lezen
+#   /srv/studio/code/artikelstudio-ax42     starter + topicgen-laag (topics.zsh, topics.py-symlink); root:studio, alleen-lezen
+#   /srv/studio/data/artikelstudio          de STAAT (WAL, artikelen, sessies, taken, topics, inbox, leren/, ax42/): enige schrijfplek naast tmp
+#   /srv/studio/tmp/artikelstudio           HOME en TMPDIR van de dienst (niet in B2)
+#   /srv/studio/codex2                      CODEX_HOME (vanaf C-24u, door VERHUIS verplaatst; tot dan ontbreekt hij en draait de studio zonder codex2)
+# Netwerk: server.py bindt altijd op 127.0.0.1:8830 (maak_server); de Cloudflare-tunnel (aparte unit cloudflared) is de enige ingang.
+# Geheimen: alleen LoadCredential= (bronnen root 600, geen ACL). Het EnvironmentFile bevat alleen niet-geheime instellingen.
+
+[Unit]
+Description=Artikelstudio 8830 (board, onderzoek, outline; 127.0.0.1:8830)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=studio
+Group=studio
+WorkingDirectory=/srv/studio/data/artikelstudio
+EnvironmentFile=/etc/artikelstudio-8830/artikelstudio-8830.env
+Environment=HOME=/srv/studio/tmp/artikelstudio TMPDIR=/srv/studio/tmp/artikelstudio PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+LoadCredential=claude3:/etc/claude/claude3.env
+LoadCredential=gemini:/etc/artikelstudio-8830/gemini
+LoadCredential=telegram:/etc/artikelstudio-8830/telegram
+ExecStart=/usr/bin/python3 -B -I /srv/studio/code/artikelstudio-ax42/start/artikelstudio_ax42_start.py
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=78
+UMask=0027
+KillMode=control-group
+TimeoutStopSec=20
+
+# Afscherming
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadOnlyPaths=/srv/studio/code
+ReadWritePaths=/srv/studio/data/artikelstudio /srv/studio/tmp/artikelstudio -/srv/studio/codex2
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
