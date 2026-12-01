@@ -134,8 +134,13 @@
   tExp.addEventListener('click', async () => {
     tExp.disabled = true; tExp.textContent = 'Bezig…';
     try {
-      let profiel = null;
-      try { profiel = localStorage.getItem('profiel-id'); if (!profiel) { profiel = crypto.randomUUID(); localStorage.setItem('profiel-id', profiel); } } catch (e) { /* zonder opslag geen vast id */ }
+      // profiel-id moet duurzaam zijn: lukt opslaan niet, dan geen export (anders krijgt elke klik een ander profiel; codex3 P2-2)
+      let profiel = localStorage.getItem('profiel-id');
+      if (!profiel) {
+        const nieuw = crypto.randomUUID(); localStorage.setItem('profiel-id', nieuw);
+        if (localStorage.getItem('profiel-id') !== nieuw) throw new Error('profiel-id niet opgeslagen');
+        profiel = nieuw;
+      }
       const per = {};
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i); const m = /^(bewaar|weg|log):(.+)$/.exec(k || '');
@@ -146,7 +151,10 @@
       for (const [pad, sleutels] of Object.entries(per)) {
         let bronhash = null;
         try {
-          const r = await fetch(pad + '/', { cache: 'no-store' });
+          // alleen eigen origin, geen redirects (codex3 P2-1): een vreemde sleutel als 'bewaar://ander.host/x' mag geen verzoek naar buiten geven
+          const u = new URL(pad + '/', location.origin);
+          if (u.origin !== location.origin || !pad.startsWith('/') || pad.startsWith('//')) throw new Error('vreemd pad');
+          const r = await fetch(u.href, { cache: 'no-store', redirect: 'error', credentials: 'same-origin' });
           if (r.ok) { const b = await crypto.subtle.digest('SHA-256', await r.arrayBuffer()); bronhash = [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join(''); }
         } catch (e) { /* bronhash onbekend: de import zet deze pagina dan op 'onzeker' */ }
         paginas.push({ pad, bronhash, ...sleutels });
