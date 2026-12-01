@@ -170,10 +170,46 @@ Richard (OW-126191): "Inspiratiepagina met top-generator. Na keuze topic gaat he
 | H15 | Een back-up tijdens wijzigingen: kopieën in plaats van hardlinks (of een fs-snapshot), daarna consistent herstel. COMPLEET alleen na verificatie | A4-nieuw, C1v4-P1-03 | X |
 | H16 | De bewaker meldt een back-up ouder dan 1 u (RPO), niet pas na 2 u | C1v4-P2-07 | X |
 
+## R. Dekkingscontrole (codex2 dekking-proevenlijst-r2, 13:2x): ontbrekende bevindingen uit v1-v4, de flowtoets en de aanval
+| id | proef | bron | fase |
+|---|---|---|---|
+| R01 | Laat de echte aanroepende scripts via de beperkte wrapper concept plaatsen én met bonnetje herstellen, topbeeld/publicatie herstellen en een gepubliceerd artikel bijwerken/herstellen. Vóór wijziging bestaat duurzaam herstelbewijs; bij ontbrekend bewijs wordt niet gewijzigd. Alle negatieve G05-proeven blijven groen. | C1v4 P1-01; F6.12; A-flow stap 5 | P |
+| R02 | Vertraag de back-upupload en wijzig ondertussen WAL, leerlog en taakuitvoer. De vastgelegde generatie blijft byte-identiek en herstelt exact tot haar manifestgrens. Een onvolledige generatie of overschreden bevriezingstijd levert geen COMPLEET op. | C1v4 P1-03; A4 hardlinks | X |
+| R03 | Simuleer een onbereikbare AX42 die later terugkomt, een oude actieve tunnelconnector en een geslaagde WP-operatie na de back-upgrens zonder lokaal herstelde taak. De herstelhost wordt pas vrijgegeven na bewezen uitsluiting van oude schrijvers/connector en reconciliatie van de ontbrekende externe operatie; geen dubbel effect. | C1v4 P1-04 | X |
+| R04 | Sla een keuze op bij pagina A; vervang dezelfde URL door B met verwisselde nummers; exporteer B met een hash gelijk aan het importmanifest. Zonder historische bronversie blijft de keuze onzeker. Test daarnaast banner/exportknopwijzigingen met één canonieke hashberekening en een complete titel-/sleutelmapping; nooit stille herkoppeling. | C1v3/v4 P1-06; A4 exportkoppeling | M |
+| R05 | Simuleer verkeerd effectief account, auth-verval en uitgeput quota. Het getroffen werk pauzeert, TOEZICHT ontvangt de juiste profielvariabele, er volgt geen login/logout of dubbele betaalde start. Toets veilig hervatten via de vastgestelde route naar een reeds ingelogd account. | C1v3/v4 P2-02; F6.4 | X, vóór echte uitvoerders |
+| R06 | Een geldige service-identiteit leest uitsluitend de gezondheidsroute; artikel- en mutatieroutes weigeren haar. Hangende studio, gestopte worker/tunnel, verlopen token en hostuitval geven binnen een vastgelegde totale timeout/alarmtermijn een melding via de onafhankelijke bewaker. | C1v3/v4 P2-03 | X |
+| R07 | Schrijven en herstellen slagen met de bedoelde rollen in de bedoelde bucket en prefix, voor WP-bonnetjes expliciet bucket `blog-server`, prefix `wijzigingen/`. Andere buckets/prefixes, verwijderen van beschermde versies en wijzigen van bewaring falen; nieuwe objecten hebben de vereiste bescherming. | C1v3/v4 P2-04 | X/P vóór gebruik |
+| R08 | Belast journald, taakuitvoer, tijdelijke bestanden, geheugen en processen naast ruimte-/inode-uitputting. Elke producent wordt begrensd; WAL/checkpoints/herstel houden gereserveerde capaciteit; duurzame schrijffouten geven nooit “opgeslagen”; de bewaker meldt de grens. | C1v3 P2-05 | X |
+| R09 | Laat B2 meerdere back-upcycli onbereikbaar blijven. Aantal, omvang en gelijktijdigheid van lokale generaties blijven begrensd; capaciteitscontrole gebeurt vóór de snapshot; herstelruimte blijft beschikbaar en er verschijnt een alarm. | C1v4 P2-05 | X |
+| R10 | Simuleer vertraagde en mislukte uploads en hostverlies tussen snapshot en externe voltooiing. Meet de leeftijd van de nieuwste daadwerkelijk herstelbare externe snapshot. Interval, uploadgrens en voorafgaande alarmering voldoen aan RPO ≤ 1 uur; overschrijding wordt expliciet gemeld en niet als geslaagde RPO-proef aangemerkt. | C1v4 P2-07 | X |
+| R11 | Twee tabbladen starten gelijktijdig conflicterende taken voor hetzelfde artikel met verschillende operatie-id’s. De server laat precies één actieve taak toe; na afronding is een nieuwe ronde wel mogelijk. Een retry na herladen behoudt de oorspronkelijke id. | S1 | M |
+| R12 | Dezelfde operatie-id met andere invoer wordt geweigerd. Injecteer crashes rond duurzame reservering en vóór dispatch; na herstart blijft id→taak/resultaat behouden en ontstaat hoogstens één uitvoerderstart. | S2 | M |
+| R13 | Lees continu terwijl één gebeurtenis artikel, keuzes en taak wijzigt: iedere lezer ziet één consistente stand. Injecteer crashes na iedere vervanging en onverwachte revisies; herstel voltooit vóór toelaten van verkeer of blokkeert expliciet op conflict. | S4 | M |
+| R14 | Test gelijktijdige WAL-appends, een halve laatste record, corruptie midden in de WAL en crashes rond bestand-/directory-fsync. Alleen aantoonbaar onvolledige staart wordt volgens protocol afgehandeld; midden-corruptie blokkeert; bevestigde gebeurtenissen blijven herstelbaar. | S5 | M |
+| R15 | Geef akkoord op bronversie/revisie n en wijzig daarna keuzes of inhoud voordat de worker leest. De taak gebruikt exact de onveranderlijke goedgekeurde snapshot; resultaat en vervolgstap verwijzen naar diezelfde input. Pas dit ook toe op outline→werkplek en werkplek→WP-export. | S6; A-flow stap 3/5 | M/W/P |
+| R16 | Laat de oude uitvoerder doorlopen bij hartslagverlies, studioherstart en een klokstap. Capaciteit blijft bezet tot bewezen einde; geen onbedoelde tweede betaalde start; resultaat van een oude poging kan geen nieuwere stand wijzigen. | S7 | M met nep-uitvoerder; X echt |
+| R17 | Test KLAAR met verkeerde taak-, operatie-, poging- of inputidentiteit, ontbrekende uitvoer en verkeerde hashes. Injecteer crashes rond publicatie van het manifest en verwerking ervan: artikel, versie en taak worden exact eenmaal afgerond; extern succes zonder marker blijft onbekend. | S8 | M |
+| R18 | Test globale reservering over artikelen heen bij gelijktijdige starts, crash/herstart, retry, betaalde fout, middernacht en klokcorrectie. Maximaal twee werkelijk actieve taken en maximaal zes geboekte onderzoeksrondes per vastgelegde dagzone; retry boekt niet opnieuw. | S10; F6.9 | M-model; X vóór betaalde uitvoering |
+| R19 | Archiveer tijdens een taak en lever daarna succes, fout of verouderde uitvoer. Het artikel blijft gearchiveerd, uitvoer blijft bewaard en actieve taakverwijzingen, bezig/wacht-op en capaciteit worden consequent afgehandeld. | S11; A3-1; A4-1 | M |
+| R20 | Houd board en kaart open terwijl een andere client/worker een taak start, afrondt of laat falen. Fase, bezig, fout en beschikbare knoppen verversen binnen de vastgelegde termijn zonder herladen en zonder halfgeschreven uitvoer te openen. | F1.1; G1; A3 open board | M |
+| R21 | Start vanuit de interface draft, live en bijwerken-na-live. Kaart en API tonen gemeten WP-id, URL en feitelijke status pas na bevestigde uitvoering. Een fout per ketenstap verschijnt zichtbaar; een lokale markering of ontbrekende Mac-ontvangstmap mag geen publicatiesucces opleveren. | F1.2/1.6/4.4; G5; A-flow publicatieroute | P; ook op X |
+| R22 | Geef akkoord, herlaad en herstart: goedgekeurde versie, revisie en tijd blijven behouden. Wijzig daarna de invoer; akkoord wordt expliciet verouderd en kan geen vervolgtaak voor de gewijzigde inhoud autoriseren. | F2.6 | M |
+| R23 | Sluit de startshell en herstart de host: de dienst komt via LaunchAgent/systemd terug. Test crashlus en herstel met vertraging; geen dubbele worker, geen verloren bevestigde stand en een melding als herstel uitblijft. | F4.2/6.6; C1v3 P2-03 | M/W; X |
+| R24 | Bewaar tekst, modules en media van een werkplek als versie; wijzig en crash daarna. Onbevestigde invoer kan worden teruggehaald en een eerdere volledige versie kan worden geopend/hersteld zonder de oude versie te overschrijven of een ander artikel te wijzigen. | F4.6; A-flow stap 4; G4 | W |
+| R25 | Voer de keten uit vanuit de vastgelegde vrijgegeven revisies: alle benodigde scripts, media-uitbreidingen en afhankelijkheden zijn aanwezig en werken zonder afhankelijkheid van een nog open ontwikkelbranch. | F5.1; A2-4 | P, vóór afhankelijk ketenwerk |
+| R26 | Probeer iedere muterende WP-actie binnen en buiten het stilvenster. Binnen het venster geen WP-mutatie en een duidelijke reden; erbuiten normale uitvoering na de vereiste toestemming. | F5.3; A2-tabel F5.3 | P |
+| R27 | Draai gelijktijdige WP-acties voor hetzelfde artikel en injecteer een fout in een pipeline-onderdeel. Tijdelijke bestanden zijn uniek en afgeschermd, niet door een andere identiteit te vervangen; de fout bereikt taak/kaart en wordt niet als succes gemeld. | F5.4/5.5 | P |
+| R28 | Migreer de bestaande longread en werkplek naar Board v3 per artikel. Vergelijk tekst, media, modulekeuzes, goedkeuringen en historie; de oorspronkelijke bron blijft byte-gelijk bewaard, opent inhoudelijk identiek en blijft geïsoleerd van een tweede artikel. | A1-1; F6.2; A-flow stap 4 | W |
+| R29 | Rond de geregistreerde browsermigraties af en schakel de oude actuele boardroute uit. Oude links leiden naar dezelfde actuele studio-artikelstand; er blijft geen zelfstandig bijgewerkte tweede waarheid. Tot afronding blijft de exportmogelijkheid bereikbaar. | F6.8 | M/X bij migratie |
+| R30 | Doorloop op AX42 met een stagingartikel: drie echte onderzoeksmotoren, outline, werkplek uit goedgekeurde versie, WP-draft, gerenderde controle en herstel. Controleer vanuit de MacBook met de Mac uit de samenhang van ids, versies, taken en resultaten. | F6.10; A-flow bedrijfsvoering | X, met W/P gereed vóór fase 4 |
+| R31 | Geef een onderwerp een afkeuring en herstelregel; bewijs in de input van de volgende onderzoeksronde dat beide worden meegenomen. Markeer onzekere cijfers/citaten uit onderzoek zichtbaar in de outline als controlepunten vóór schrijven. | A1-4; A-flow stap 3 | M met nep-uitvoerders; X echt |
+| R32 | Verzoek te grote/ongeldige input, verkeerde contenttypes en onveilige paden/slugs, inclusief traversal en artikelvreemde doelen. De server weigert vóór schrijven/starten; geldige input binnen de grenzen werkt. | A1-3 | M |
+
 ## TRIAGE (TOEZICHT(4) 10:2x): wat moet er in fase 1, wat later, wat is restrisico
 **Maatstaf voor A:** Richard alleen, op de Mac, met 1 of 2 tabbladen. Er mag geen dataverlies zijn, geen dubbele betaalde ronde, geen dubbel WP-concept, en er moet herstel na een crash zijn en idempotentie bij een dubbelklik. Daarnaast de kern van het zelf bedienen (OW-125951), zonder welke het board niet bruikbaar is. **claude1 bouwt alleen tegen A.**
 
-### A: MOET voor fase 1 (47)
+### A: MOET voor fase 1 (59)
 | groep | ids | aantal |
 |---|---|---|
 | opslag en herstel | A01-A10 | 10 |
@@ -182,8 +218,9 @@ Richard (OW-126191): "Inspiratiepagina met top-generator. Na keuze topic gaat he
 | import en id's (dataverlies bij de overstap) | D01-D08 | 8 |
 | veiligheid | E01 (Origin/CSRF: elke website in Richards browser kan anders naar 127.0.0.1 posten), E05 (XSS uit onderzoeksinhoud) | 2 |
 | statusmachine | H01, H02, H03, H04, H05, H06, H08, H11, H12 | 9 |
+| dekking (codex2 13:2x) | R04 (import zonder bronversie onzeker), R11 (één actieve taak per artikel over tabbladen), R12 (zelfde op-id + andere invoer = weigeren; crash rond reservering), R13 (lezers zien één consistente stand), R14 (WAL: gelijktijdige appends, corruptie midden = blokkeren), R15 (taak leest de goedgekeurde snapshot), R17 (KLAAR met identiteit en hashes), R19 (archiveren tijdens taak), R20 (board ververst zonder herladen), R22 (akkoord verouderd na wijziging), R31 (leerregel aantoonbaar in de volgende ronde; onzekere cijfers als controlepunt), R32 (inputvalidatie, traversal) | 12 |
 
-### B: Fase 2-4 (AX42, echte en meerdere uitvoerders, WordPress, back-up/RPO, masterscope) (41)
+### B: Fase 2-4 (AX42, echte en meerdere uitvoerders, WordPress, back-up/RPO, masterscope) (61)
 | ids | waarom later |
 |---|---|
 | B05, H10 | Plafond met reservering: kostenbewaking, pas zinvol met echte uitvoerders (fase 3/4) |
@@ -195,6 +232,10 @@ Richard (OW-126191): "Inspiratiepagina met top-generator. Na keuze topic gaat he
 | G01-G04 | Werkplek per artikel (fase 2) |
 | G05-G10, H09, H14 | WordPress als taken (fase 3); WP-dubbel-concept is hier geborgd |
 | G11-G18 | Nieuwsbrief, Beehiiv, ENG, SEO, kalender, posttekst, meten, lezingkoppeling (masterscope; OW-126191/126198) |
+| R16, R18 | Oude uitvoerder bewezen gestopt en globaal plafond over artikelen: pas met echte uitvoerders (X) |
+| R23 | Herstart via LaunchAgent/systemd: loopt via het LaunchAgent-pakket (8812) en systemd op de AX42 |
+| R29 | Oude boardroute uitschakelen na de migratie (fase 4) |
+| overige R (R01-R03, R05-R10, R21, R24-R28, R30) | AX42, WP, werkplek en migratie: fase X/W/P zoals in de tabel R |
 | H15, H16 | Back-up en RPO op de AX42 |
 
 ### C: Bekend restrisico, gedocumenteerd (1)
@@ -202,4 +243,4 @@ Richard (OW-126191): "Inspiratiepagina met top-generator. Na keuze topic gaat he
 |---|---|
 | C04 | Inline redenveld in plaats van window.prompt. Prompt werkt op de Mac (gemeten in Playwright en live 08:45); het iOS-iframe-risico is klein en de reden is optioneel. Herzien bij het eerste gebruik op een telefoon |
 
-**Totaal: A 47 + B 41 + C 1 = 89** (61 oorspronkelijk + 15 in H + C10-C15 + G11-G18; C14 nog buiten de telling tot het kwaliteitsakkoord).
+**Totaal: A 59 + B 61 + C 1 = 121** (+ C14 tot het kwaliteitsakkoord = 122; inclusief R01-R32 uit de dekkingscontrole van 13:2x).
