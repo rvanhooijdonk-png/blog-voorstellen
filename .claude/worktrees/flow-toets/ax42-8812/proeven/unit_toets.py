@@ -9,7 +9,11 @@ import re
 import sys
 from pathlib import Path
 
-DATA = "/srv/werkplek-8812/rij-artikelen/trends-v2b"
+BASIS = "/srv/studio"  # ax42-8812-paden: alles onder /srv/studio, niets onder /srv/bouwproef (uitgesloten van B2)
+DATA = f"{BASIS}/code/werkplek/trends-v2b"  # server + staat (de server schrijft alleen naast zichzelf)
+PY = f"{BASIS}/code/venv-werkplek/bin/python"
+TMP = f"{BASIS}/tmp/werkplek"
+SRV = re.compile(r"/srv/[^\s:]*")
 GEHEIM = re.compile(r"(?i)key|token|secret|geheim|sleutel|passw|gemini|credential")
 
 
@@ -42,11 +46,12 @@ def toets(unit, server=None):
 
     gebruiker = een("User")
     eis("User= eigen niet-root gebruiker", gebruiker and gebruiker not in ("root", "0"), f"User={gebruiker}")
-    eis("Group= gezet", een("Group"), "Group ontbreekt")
+    eis("User=studio en Group=studio (eigenaar van /srv/studio, 750)", gebruiker == "studio" and een("Group") == "studio",
+        f"User={gebruiker} Group={een('Group')}")
     eis("WorkingDirectory= = datamap op de AX42", een("WorkingDirectory") == DATA, f"WorkingDirectory={een('WorkingDirectory')}")
     start = (een("ExecStart") or "").split()
     eis("ExecStart= vastgepinde python + server + poort 8812",
-        len(start) == 3 and start[0] == "/srv/werkplek-8812/venv/bin/python" and start[1] == f"{DATA}/werkplek_server.py" and start[2] == "8812",
+        len(start) == 3 and start[0] == PY and start[1] == f"{DATA}/werkplek_server.py" and start[2] == "8812",
         f"ExecStart={' '.join(start)}")
     eis("Type=simple (MainPID = de server zelf)", een("Type") in (None, "simple"), f"Type={een('Type')}")
     eis("Restart=on-failure", een("Restart") == "on-failure", f"Restart={een('Restart')}")
@@ -55,9 +60,9 @@ def toets(unit, server=None):
     eis("NoNewPrivileges=yes", een("NoNewPrivileges") in ("yes", "true", "1"), f"NoNewPrivileges={een('NoNewPrivileges')}")
     eis("PrivateTmp=yes", een("PrivateTmp") in ("yes", "true", "1"), f"PrivateTmp={een('PrivateTmp')}")
     eis("ProtectSystem=strict", een("ProtectSystem") == "strict", f"ProtectSystem={een('ProtectSystem')}")
-    eis("ProtectHome=yes (code en data staan onder /srv)", een("ProtectHome") in ("yes", "true", "1"), f"ProtectHome={een('ProtectHome')}")
+    eis("ProtectHome=yes (code en staat staan onder /srv/studio)", een("ProtectHome") in ("yes", "true", "1"), f"ProtectHome={een('ProtectHome')}")
     rw = [p for v in waarden.get("ReadWritePaths", []) for p in v.split()]
-    eis("ReadWritePaths= alleen de datamap", rw == [DATA], f"ReadWritePaths={rw}")
+    eis("ReadWritePaths= alleen trends-v2b (staat) en /srv/studio/tmp/werkplek", rw == [DATA, TMP], f"ReadWritePaths={rw}")
     ro = [p for v in waarden.get("ReadOnlyPaths", []) for p in v.split()]
     eis("ReadOnlyPaths= server en conf in de datamap", sorted(ro) == sorted([f"{DATA}/werkplek_server.py", f"{DATA}/werkplek-code.conf"]),
         f"ReadOnlyPaths={ro}")
@@ -66,6 +71,10 @@ def toets(unit, server=None):
         len(cred) == 1 and cred[0].startswith("gemini:/") and not cred[0][7:].startswith(DATA), f"LoadCredential={cred}")
     omgeving = " ".join(waarden.get("Environment", []))
     eis("geen geheimen in Environment=", not GEHEIM.search(omgeving), f"Environment={omgeving}")
+    eis("Environment= zet TMPDIR=/srv/studio/tmp/werkplek", f"TMPDIR={TMP}" in omgeving.split(), f"Environment={omgeving}")
+    paden = [m for _, v in svc for m in SRV.findall(v)]
+    buiten = [m for m in paden if not m.startswith(BASIS + "/") or m.startswith("/srv/bouwproef")]
+    eis("alle /srv-paden in de unit onder /srv/studio/ (niets onder /srv/bouwproef)", paden and not buiten, f"buiten: {buiten}")
     eis("geen EnvironmentFile= of PassEnvironment=", "EnvironmentFile" not in waarden and "PassEnvironment" not in waarden,
         "EnvironmentFile/PassEnvironment aanwezig")
     eis("geen SetCredential= (sleutel niet in de unit)", "SetCredential" not in waarden and "SetCredentialEncrypted" not in waarden,

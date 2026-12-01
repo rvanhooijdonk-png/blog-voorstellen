@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import io
 import os
+import re
 import shutil
 import socket
 import stat
@@ -106,9 +107,14 @@ def vrije_poort():
     return p
 
 
-def env_bestand(map_, origin="https://werkplek.voorbeeld.nl", commit=COMMIT, extra=""):
+CODEPIN = "/srv/studio/code/trend-pipeline"
+
+
+def env_bestand(map_, origin="https://werkplek.voorbeeld.nl", commit=COMMIT, extra="", code=CODEPIN):
     p = map_ / "werkplek-8812.env"
     tekst = (PAKKET / "werkplek-8812.env.voorbeeld").read_text().replace("https://werkplek.<domein>", origin).replace("<commit-sha>", commit)
+    assert f"WERKPLEK_CODE={CODEPIN}\n" in tekst
+    tekst = tekst.replace(f"WERKPLEK_CODE={CODEPIN}\n", f"WERKPLEK_CODE={code}\n")
     p.write_text(tekst + extra)
     return p
 
@@ -133,7 +139,7 @@ def maak_fixture(wortel, ax42=False):
     (t / "topbeeld" / "ref" / "r.png").write_bytes(b"\x89PNG" + os.urandom(500))
     os.symlink("schets/a.png", t / "werkplek-media" / "laatste.png")
     (t / "werkplek_server.py").write_text("# fixture: " + ("ax42-server" if ax42 else "mac-server") + "\n")
-    (t / "werkplek-code.conf").write_text("CODE=" + ("/srv/werkplek-8812/code/trend-pipeline" if ax42 else "/Users/x/studio2") + "\n")
+    (t / "werkplek-code.conf").write_text("CODE=" + (CODEPIN if ax42 else "/Users/x/studio2") + "\n")
     if ax42:
         (t / "werkplek_server.py.voor-ax42").write_text("# fixture: mac-server\n")
         (t / "werkplek-code.conf.voor-ax42").write_text("CODE=/Users/x/studio2\n")
@@ -191,7 +197,7 @@ def proef_droog(log):
     t = tmpmap("droog")
     try:
         env = env_bestand(t)
-        voor = {p: os.path.exists(p) for p in ("/srv/werkplek-8812", "/etc/werkplek-8812", "/etc/systemd/system/werkplek-8812.service")}
+        voor = {p: os.path.exists(p) for p in ("/srv/studio", "/srv/werkplek-8812", "/etc/werkplek-8812", "/etc/systemd/system/werkplek-8812.service")}
         rc, uit = draai(log, ["/bin/bash", str(PAKKET / "installeer-ax42-8812.sh"), "--env", str(env)])
         log.eis("installeer --droog (standaard) exit 0", rc == 0)
         log.eis("17 stappen getoond", sum(r.startswith("STAP ") for r in uit.splitlines()) == 17)
@@ -199,8 +205,23 @@ def proef_droog(log):
         log.eis("droog voert niets uit (geen ECHT>)", "ECHT>" not in uit)
         log.eis("eindregel DROOG KLAAR ... niets gewijzigd", "DROOG KLAAR" in uit and "niets gewijzigd" in uit)
         log.eis("conf toont ORIGIN en CODE uit de env", "     | ORIGIN=https://werkplek.voorbeeld.nl" in uit
-                and "     | CODE=/srv/werkplek-8812/code/trend-pipeline" in uit)
-        log.eis("geen /srv/werkplek-8812, /etc/werkplek-8812 of unit aangemaakt",
+                and f"     | CODE={CODEPIN}" in uit)
+        # ax42-8812-paden: elk /srv-pad in de droog-uitvoer ligt onder /srv/studio/; buiten /srv alleen de credential en de unit in /etc
+        srv = sorted(set(re.findall(r"/srv/[^\s:'\")(,;]*", uit)))
+        log.regel("droog: /srv-paden in de uitvoer: " + " ".join(srv))
+        log.eis("droog: alle /srv-paden onder /srv/studio/ (geen /srv/bouwproef, geen /srv/werkplek-8812)",
+                srv and all(x == "/srv/studio" or x.startswith("/srv/studio/") for x in srv),
+                f"buiten: {[x for x in srv if x != '/srv/studio' and not x.startswith('/srv/studio/')]}")
+        nodig = ("/srv/studio/code/werkplek", "/srv/studio/code/werkplek/trends-v2b", "/srv/studio/code/werkplek/trends-v2b/werkplek_server.py",
+                 "/srv/studio/code/venv-werkplek/bin/python", "/srv/studio/code/trend-pipeline", "/srv/studio/tmp/werkplek",
+                 "/srv/studio/data/werkplek")
+        log.eis("droog: toont werkplek (code + staat), venv, codepin, tmp en de ongebruikte datamap", all(n in srv for n in nodig),
+                f"ontbreekt: {[n for n in nodig if n not in srv]}")
+        log.eis("droog: basis studio 750 getoond", "PAD basis       /srv/studio (eigenaar studio, 750)" in uit)
+        etc = sorted(set(re.findall(r"/etc/[^\s:'\")(,;]*", uit)))
+        log.eis("droog: buiten /srv alleen /etc/werkplek-8812/gemini en de unit", set(etc) <= {"/etc/werkplek-8812/gemini",
+                "/etc/systemd/system/werkplek-8812.service"}, f"/etc: {etc}")
+        log.eis("geen /srv/studio, /srv/werkplek-8812, /etc/werkplek-8812 of unit aangemaakt",
                 voor == {p: os.path.exists(p) for p in voor} and not any(voor.values()))
         rc, uit = draai(log, ["/bin/bash", str(PAKKET / "installeer-ax42-8812.sh"), "--env", str(env), "--droog"])
         log.eis("installeer --droog expliciet exit 0", rc == 0 and "DROOG KLAAR" in uit)
@@ -218,6 +239,11 @@ def proef_droog(log):
         log.eis("negatief: sleutel in de env -> exit 1 (onbekende sleutel)", rc == 1 and "onbekende sleutel in" in uit)
         rc, uit = draai(log, ["/bin/bash", str(PAKKET / "installeer-ax42-8812.sh"), "--env", str(env_bestand(t)), "--echt"])
         log.eis("negatief: --echt op de Mac -> exit 1 (geen systemd)", rc == 1 and "geen systemd op deze host" in uit)
+        for code, wat in (("/srv/bouwproef/spiegel/trend-pipeline", "onder /srv/bouwproef"), ("/srv/werkplek-8812/code/trend-pipeline", "oud pad"),
+                          ("/srv/studio/tmp/trend-pipeline", "niet onder code/"), ("/srv/studio/code/../../bouwproef/spiegel/tp", "via ..")):
+            rc, uit = draai(log, ["/bin/bash", str(PAKKET / "installeer-ax42-8812.sh"), "--env", str(env_bestand(t, code=code))])
+            log.eis(f"negatief: WERKPLEK_CODE {wat} -> stap 2 ROOD", rc == 1 and "AFGEBROKEN bij stap 2" in uit)
+        env = env_bestand(t)  # env_bestand schrijft steeds hetzelfde bestand: terug naar de geldige env voor de proeven hieronder
         rc, uit = draai(log, ["/bin/bash", str(PAKKET / "installeer-ax42-8812.sh"), "--env", str(env), "--vals"])
         log.eis("negatief: onbekende optie -> exit 2", rc == 2)
         kopie = t / "pakket"
@@ -232,15 +258,22 @@ def proef_droog(log):
         log.eis("negatief: één bit anders in de serverkopie -> stap 1 ROOD (bron-sha)", rc == 1 and "AFGEBROKEN bij stap 1" in uit
                 and "sha256 wijkt af voor server/werkplek_server.py" in uit)
         u = kopie / "werkplek-8812.service"
-        u.write_text(u.read_text().replace("User=werkplek", "User=root"))
+        u.write_text(u.read_text().replace("User=studio", "User=root"))
         shutil.copy2(PAKKET / "server" / "werkplek_server.py", srv)
         m = kopie / "BRON-SHA256SUMS"
         m.write_text("".join(f"{hashlib.sha256((kopie / f).read_bytes()).hexdigest()}  {f}\n"
                              for f in [r.split("  ", 1)[1] for r in m.read_text().splitlines()]))
-        log.regel("kopie: User=werkplek -> User=root in de unit en BRON-SHA256SUMS van de kopie bijgewerkt (stap 1 blijft groen)")
+        log.regel("kopie: User=studio -> User=root in de unit en BRON-SHA256SUMS van de kopie bijgewerkt (stap 1 blijft groen)")
         rc, uit = draai(log, ["/bin/bash", str(kopie / "installeer-ax42-8812.sh"), "--env", str(env)])
         log.eis("negatief: unit met User=root (sha's bijgewerkt) -> stap 3 ROOD (unit en script lopen uiteen)",
-                rc == 1 and "AFGEBROKEN bij stap 3" in uit and "User=werkplek" in uit)
+                rc == 1 and "AFGEBROKEN bij stap 3" in uit and "User=studio" in uit)
+        u.write_text((PAKKET / "werkplek-8812.service").read_text().replace("\nUMask=0027\n", "\nUMask=0027\nBindReadOnlyPaths=/srv/bouwproef/spiegel\n"))
+        m.write_text("".join(f"{hashlib.sha256((kopie / f).read_bytes()).hexdigest()}  {f}\n"
+                             for f in [r.split("  ", 1)[1] for r in m.read_text().splitlines()]))
+        log.regel("kopie: unit met BindReadOnlyPaths=/srv/bouwproef/spiegel en bijgewerkte BRON-SHA256SUMS")
+        rc, uit = draai(log, ["/bin/bash", str(kopie / "installeer-ax42-8812.sh"), "--env", str(env)])
+        log.eis("negatief: unit met een /srv-pad buiten /srv/studio -> stap 3 ROOD", rc == 1 and "AFGEBROKEN bij stap 3" in uit
+                and "buiten /srv/studio: /srv/bouwproef/spiegel" in uit)
     finally:
         leeg_weg(t)
 
@@ -248,7 +281,7 @@ def proef_droog(log):
 def proef_unit(log):
     rc, uit = draai(log, [sys.executable, "-I", str(PROEVEN / "unit_toets.py"), str(PAKKET / "werkplek-8812.service"),
                           str(PAKKET / "server" / "werkplek_server.py")])
-    log.eis("unit_toets: alle eisen OK (21)", rc == 0 and uit.count("\nOK ") + uit.startswith("OK ") == 21 and "ROOD" not in uit)
+    log.eis("unit_toets: alle eisen OK (23)", rc == 0 and uit.count("\nOK ") + uit.startswith("OK ") == 23 and "ROOD" not in uit)
     if shutil.which("systemd-analyze"):
         rc, uit = draai(log, ["systemd-analyze", "verify", str(PAKKET / "werkplek-8812.service")])
         log.eis("systemd-analyze verify", rc == 0)
@@ -259,11 +292,18 @@ def proef_unit(log):
         basis = (PAKKET / "werkplek-8812.service").read_text()
         for naam, oud, nieuw, verwacht in (
                 ("NoNewPrivileges weg", "NoNewPrivileges=yes\n", "", "ROOD NoNewPrivileges=yes"),
-                ("User=root", "User=werkplek", "User=root", "ROOD User= eigen niet-root"),
+                ("User=root", "User=studio", "User=root", "ROOD User= eigen niet-root"),
+                ("User=werkplek (geen toegang tot /srv/studio 750)", "User=studio", "User=werkplek", "ROOD User=studio en Group=studio"),
                 ("Restart=always", "\nRestart=on-failure\n", "\nRestart=always\n", "ROOD Restart=on-failure"),
                 ("78 weg", "\nRestartPreventExitStatus=78\n", "\nRestartPreventExitStatus=\n", "ROOD RestartPreventExitStatus"),
-                ("ReadWritePaths=/srv", "ReadWritePaths=/srv/werkplek-8812/rij-artikelen/trends-v2b", "ReadWritePaths=/srv",
-                 "ROOD ReadWritePaths= alleen de datamap"),
+                ("ReadWritePaths=/srv", "ReadWritePaths=/srv/studio/code/werkplek/trends-v2b /srv/studio/tmp/werkplek", "ReadWritePaths=/srv",
+                 "ROOD ReadWritePaths= alleen trends-v2b"),
+                ("staat naar /srv/bouwproef", "ReadWritePaths=/srv/studio/code/werkplek/trends-v2b /srv/studio/tmp/werkplek",
+                 "ReadWritePaths=/srv/studio/code/werkplek/trends-v2b /srv/studio/tmp/werkplek /srv/bouwproef/spiegel/werkplek",
+                 "ROOD alle /srv-paden in de unit onder /srv/studio/"),
+                ("oude datamap /srv/werkplek-8812", "WorkingDirectory=/srv/studio/code/werkplek/trends-v2b",
+                 "WorkingDirectory=/srv/werkplek-8812/rij-artikelen/trends-v2b", "ROOD alle /srv-paden in de unit onder /srv/studio/"),
+                ("TMPDIR weg", " TMPDIR=/srv/studio/tmp/werkplek\n", "\n", "ROOD Environment= zet TMPDIR"),
                 ("sleutel in Environment", "Environment=PYTHONDONTWRITEBYTECODE=1", f"Environment=GEMINI_API_KEY={NEPSLEUTEL} PYTHONDONTWRITEBYTECODE=1",
                  "ROOD geen geheimen in Environment="),
                 ("EnvironmentFile erbij", "UMask=0027", "UMask=0027\nEnvironmentFile=/etc/werkplek-8812/env", "ROOD geen EnvironmentFile="),
@@ -437,7 +477,9 @@ def proef_terugval(log):
         tv = ["/bin/bash", str(PAKKET / "terugval-ax42-8812.sh")]
         rc, uit = draai(log, tv + ["ax42", str(t / "overdracht")])
         log.eis("ax42 --droog exit 0: drie stappen getoond, niets gestopt", rc == 0 and uit.count("STAP ") == 3 and "DROOG KLAAR" in uit
-                and "systemctl disable --now werkplek-8812" in uit and "--delen trends-v2b --echt" in uit)
+                and "systemctl disable --now werkplek-8812" in uit and "--delen trends-v2b --echt" in uit
+                and "bron /srv/studio/code/werkplek " in uit and "pgrep -f /srv/studio/code/werkplek/trends-v2b/werkplek_server.py" in uit
+                and "/srv/werkplek-8812" not in uit)
         rc, uit = draai(log, tv + ["ax42", str(t / "overdracht"), "--echt"])
         log.eis("negatief: ax42 --echt op de Mac (geen root/systemd) -> exit 1, niets gedaan", rc == 1 and "AFGEBROKEN bij stap 0" in uit)
         ax42, mac, over = t / "ax42" / "rij-artikelen", t / "mac" / "rij-artikelen", t / "overdracht"

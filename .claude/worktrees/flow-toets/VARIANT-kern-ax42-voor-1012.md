@@ -118,3 +118,12 @@ Punt 1 (alle Claude-kanaalsessies, TOEZICHT inbegrepen, met wekkers en berichten
 - **Bewaking:** onafhankelijk van de AX42, met een vastgelegde melding aan Richard.
 
 **Kans (Astra):** kern-GO vr 18-12 ~65-75%. Het klikpad, C-24u, de pauzeer-proef en de hervat-proef zitten elk op 20-50%, totdat toegang, accounts en de WP-route bewezen zijn.
+
+### Paden op de AX42 (afgestemd met VERHUIS, 01-12 17:1x)
+- Eén basispad: **/srv/studio/** (eigenaar studio, 750). Dit valt onder het B2-filter /srv en dus NIET onder de uitsluiting /srv/bouwproef/spiegel/**.
+  - `code/artikelstudio`, `code/werkplek`: code, vastgepind;
+  - `data/artikelstudio`: artikelen/<slug>, studio-stand, inbox, leren, taken;
+  - `data/werkplek`: 8812-staat (werkplek-stand.json, uitingen, media);
+  - `tmp/`: tijdelijk, uitgesloten van B2.
+- **Let op:** de huidige 8812-server schrijft zijn staat naast de code (paden afgeleid van `__file__`). Het systemd-pakket moet de staat via configuratie naar data/werkplek zetten. Kan dat niet zonder codewijziging, dan staat de werkplek met code en al onder /srv/studio, en gaat hij toch mee in B2.
+- **Bewijs:** na de eerste run een B2-listing (rclone lsf, alleen namen) door VERHUIS, vóór C-24u.

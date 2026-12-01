@@ -7,6 +7,14 @@
 #   0   8812 was al bezet: de server stopt zonder werkers. Geen herstart (exit 0 is geen failure); de unit staat 'inactive', dus nooit
 #       een gezond ogende dienst. installeer-ax42-8812.sh eist daarna is-active, HTTP 200 én listener = MainPID.
 #   anders (exception, signaal): Restart=on-failure na 5 s, hooguit 5 keer per 10 minuten.
+#   243 (systemd zelf: /etc/werkplek-8812/gemini ontbreekt) valt niet onder 78; StartLimitBurst begrenst dat tot 5 pogingen.
+# Paden (ax42-8812-paden): alles onder /srv/studio (studio:studio 0750); niets onder /srv/bouwproef (uitgesloten van B2).
+#   /srv/studio/code/werkplek/trends-v2b   server + STAAT. De server schrijft zijn staat (werkplek-stand.json, uitingen/, werkplek-media/,
+#                                          v5_writer.json, taken, kosten, sessies, .lock-*) uitsluitend naast zichzelf: HIER = map van
+#                                          werkplek_server.py, atomisch via os.replace. Een aparte staatmap (/srv/studio/data/werkplek)
+#                                          kan dus niet zonder serverwijziging; de staat gaat met code/werkplek mee in B2.
+#   /srv/studio/code/venv-werkplek         vastgepinde interpreter        /srv/studio/code/trend-pipeline   codepin (root, alleen-lezen)
+#   /srv/studio/tmp/werkplek               TMPDIR van de dienst            /srv/studio/data/werkplek         ongebruikt (moet leeg blijven)
 # Geheimen: alleen LoadCredential (gemini). Geen Environment=/EnvironmentFile= met sleutels; werkplek-8812.env.voorbeeld is invoer voor
 # het installatiescript, niet voor deze dienst.
 
@@ -19,11 +27,11 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
-User=werkplek
-Group=werkplek
-WorkingDirectory=/srv/werkplek-8812/rij-artikelen/trends-v2b
-ExecStart=/srv/werkplek-8812/venv/bin/python /srv/werkplek-8812/rij-artikelen/trends-v2b/werkplek_server.py 8812
-Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+User=studio
+Group=studio
+WorkingDirectory=/srv/studio/code/werkplek/trends-v2b
+ExecStart=/srv/studio/code/venv-werkplek/bin/python /srv/studio/code/werkplek/trends-v2b/werkplek_server.py 8812
+Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TMPDIR=/srv/studio/tmp/werkplek
 LoadCredential=gemini:/etc/werkplek-8812/gemini
 Restart=on-failure
 RestartSec=5
@@ -35,8 +43,8 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
-ReadWritePaths=/srv/werkplek-8812/rij-artikelen/trends-v2b
-ReadOnlyPaths=/srv/werkplek-8812/rij-artikelen/trends-v2b/werkplek_server.py /srv/werkplek-8812/rij-artikelen/trends-v2b/werkplek-code.conf
+ReadWritePaths=/srv/studio/code/werkplek/trends-v2b /srv/studio/tmp/werkplek
+ReadOnlyPaths=/srv/studio/code/werkplek/trends-v2b/werkplek_server.py /srv/studio/code/werkplek/trends-v2b/werkplek-code.conf
 PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes

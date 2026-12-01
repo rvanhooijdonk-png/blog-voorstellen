@@ -4,8 +4,9 @@
 #
 #   terugval-ax42-8812.sh ax42 <uitmap> [--droog|--echt]          VERHUIS, als root op de AX42
 #      1 systemctl disable --now werkplek-8812
-#      2 bewezen uit: is-active niet 'active', MainPID 0, is-enabled 'disabled', niets op 8812, geen proces van gebruiker werkplek
-#      3 AX42-data (alleen trends-v2b; de dienst schrijft nergens anders) inpakken met migratie-longread-nl.sh bron --echt:
+#      2 bewezen uit: is-active niet 'active', MainPID 0, is-enabled 'disabled', niets op 8812, geen proces met
+#        /srv/studio/code/werkplek/trends-v2b/werkplek_server.py (niet per gebruiker: 'studio' kan andere diensten draaien)
+#      3 AX42-data (alleen /srv/studio/code/werkplek/trends-v2b; de dienst schrijft nergens anders, behalve TMPDIR) inpakken met migratie-longread-nl.sh bron --echt:
 #        sha-lijst vóór = ná, archief + sha256 in <uitmap>. VERHUIS brengt dat over via de bestaande route.
 #   terugval-ax42-8812.sh mac <uitmap>/<naam> [--droog|--echt]      Richard, op de Mac, nadat deel 'ax42' GROEN was
 #      1 op de Mac luistert niets op 8812 (de LaunchAgent is sinds de verhuizing uit; zie LEES-MIJ)
@@ -19,13 +20,13 @@ set -o pipefail
 
 HIER=$(cd "$(dirname "$0")" && pwd)
 EENHEID=werkplek-8812
-GEBRUIKER=werkplek
 POORT=8812
-AX42_WORTEL=/srv/werkplek-8812/rij-artikelen
+AX42_WORTEL=/srv/studio/code/werkplek           # ax42-8812-paden: code + staat onder /srv/studio
+AX42_SERVER=$AX42_WORTEL/trends-v2b/werkplek_server.py
 MAC_WORTEL=${TERUGVAL_MAC_WORTEL:-$HOME/toezicht-gereedschap/rij-artikelen}   # alleen proef: fixturewortel
 MAC_POORT=${TERUGVAL_MAC_POORT:-8812}                                         # alleen proef: andere poort dan 8812
 
-gebruik() { sed -n '2,18p' "$0" >&2; exit 2; }
+gebruik() { sed -n '2,17p' "$0" >&2; exit 2; }
 [ $# -ge 2 ] || gebruik
 DEEL=$1; DOELARG=$2; shift 2
 MODUS=droog
@@ -61,11 +62,11 @@ case $DEEL in
     stap 2 "bewezen uit (geen AX42-schrijver)"
     if [ "$MODUS" = droog ]; then
       toon "systemctl is-active $EENHEID (niet 'active'); systemctl show -p MainPID --value (0); systemctl is-enabled (disabled)"
-      toon "ss -Htln 'sport = :$POORT' (leeg); pgrep -u $GEBRUIKER (leeg)"
+      toon "ss -Htln 'sport = :$POORT' (leeg); pgrep -f $AX42_SERVER (leeg)"
     else
       for _ in $(seq 1 20); do
         actief=$(systemctl is-active "$EENHEID"); hoofd=$(systemctl show -p MainPID --value "$EENHEID")
-        aan=$(systemctl is-enabled "$EENHEID" 2>&1); l=$(ss -Htln "sport = :$POORT"); p=$(pgrep -u "$GEBRUIKER" -l)
+        aan=$(systemctl is-enabled "$EENHEID" 2>&1); l=$(ss -Htln "sport = :$POORT"); p=$(pgrep -a -f "$AX42_SERVER")
         [ "$actief" != active ] && [ "$actief" != deactivating ] && [ "$hoofd" = 0 ] && [ "$aan" = disabled ] && [ -z "$l" ] && [ -z "$p" ] && break
         sleep 1
       done
@@ -73,8 +74,8 @@ case $DEEL in
       [ "$hoofd" = 0 ] || rood "MainPID=$hoofd"
       [ "$aan" = disabled ] || rood "is-enabled=$aan"
       [ -z "$l" ] || rood "er luistert nog iets op $POORT: $l"
-      [ -z "$p" ] || rood "nog processen van $GEBRUIKER: $p"
-      groen "is-active=$actief, MainPID 0, disabled, $POORT vrij, geen proces van $GEBRUIKER"
+      [ -z "$p" ] || rood "nog processen met $AX42_SERVER: $p"
+      groen "is-active=$actief, MainPID 0, disabled, $POORT vrij, geen proces met $AX42_SERVER"
     fi
     stap 3 "AX42-data inpakken (sha-lijst vóór = ná)"
     if [ "$MODUS" = droog ]; then
