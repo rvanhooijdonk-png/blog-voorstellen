@@ -114,4 +114,4 @@ document.querySelectorAll('.tr .open').forEach(b=>b.addEventListener('click',()=
 document.getElementById('alles').addEventListener('click',e=>{const dicht=[...document.querySelectorAll('.verd')].some(v=>v.hidden);
 rows.forEach(t=>{t.querySelector('.verd').hidden=!dicht;t.querySelector('.open').textContent=dicht?'Verdieping ▴':'Verdieping ▾';});
 e.target.textContent=dicht?'Alle verdieping inklappen':'Alle verdieping openklappen';});
-</script></body></html>
+</script><script src="../gedeeld/werkplek-extra.js"></script></body></html>
