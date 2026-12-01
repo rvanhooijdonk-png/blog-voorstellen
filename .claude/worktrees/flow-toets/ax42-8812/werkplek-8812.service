@@ -1,27 +1,23 @@
-# werkplek-8812.service (ax42-8812): de werkplek 8812 (één artikel, AI-trends) als systemd-dienst op de AX42; lift-and-shift van de
-# LaunchAgent-versie (launchagent-8812). Geplaatst door installeer-ax42-8812.sh --echt in /etc/systemd/system/; niet met de hand bewerken.
+# werkplek-8812.service (ax42-8812-498ed08d): de werkplek 8812 (één artikel, AI-trends; stand 498ed08d) als systemd-dienst op de AX42.
+# Geplaatst door installeer-ax42-8812.sh --echt in /etc/systemd/system/; niet met de hand bewerken.
 #
-# Exitafspraak (vertaling van de LaunchAgent-afspraak, Astra-checklist 'systemd-unit'):
-#   78  CONFIGFOUT (werkplek-code.conf, codemap, import of credential): Restart blokkeert via RestartPreventExitStatus=78; de unit staat
-#       'failed' met status 78. Na herstel: systemctl restart werkplek-8812.
-#   0   8812 was al bezet: de server stopt zonder werkers. Geen herstart (exit 0 is geen failure); de unit staat 'inactive', dus nooit
-#       een gezond ogende dienst. installeer-ax42-8812.sh eist daarna is-active, HTTP 200 én listener = MainPID.
-#   anders (exception, signaal): Restart=on-failure na 5 s, hooguit 5 keer per 10 minuten.
-#   243 (systemd zelf: /etc/werkplek-8812/gemini ontbreekt) valt niet onder 78; StartLimitBurst begrenst dat tot 5 pogingen.
-# Paden (ax42-8812-paden): alles onder /srv/studio (studio:studio 0750); niets onder /srv/bouwproef (uitgesloten van B2).
-#   /srv/studio/code/werkplek/trends-v2b   server + STAAT. De server schrijft zijn staat (werkplek-stand.json, uitingen/, werkplek-media/,
-#                                          v5_writer.json, taken, kosten, sessies, .lock-*) uitsluitend naast zichzelf: HIER = map van
-#                                          werkplek_server.py, atomisch via os.replace. Een aparte staatmap (/srv/studio/data/werkplek)
-#                                          kan dus niet zonder serverwijziging; de staat gaat met code/werkplek mee in B2.
-#   /srv/studio/code/venv-werkplek         vastgepinde interpreter        /srv/studio/code/trend-pipeline   codepin (root, alleen-lezen)
-#   /srv/studio/tmp/werkplek               TMPDIR van de dienst            /srv/studio/data/werkplek         ongebruikt (moet leeg blijven)
-# Geheimen: alleen LoadCredential (gemini). Geen Environment=/EnvironmentFile= met sleutels; werkplek-8812.env.voorbeeld is invoer voor
-# het installatiescript, niet voor deze dienst.
+# Exitafspraak (ongewijzigd t.o.v. het vorige pakket):
+#   78  CONFIGFOUT (werkplek-code.conf, codemap, import of credential): RestartPreventExitStatus=78; de unit staat 'failed' met status 78.
+#   0   8812 was al bezet: de server stopt zonder werkers; geen herstart; de unit staat 'inactive'.
+#   anders: Restart=on-failure na 5 s, hooguit 5 keer per 10 minuten. 243 (credentialbestand ontbreekt) valt onder StartLimitBurst.
+# Paden (alles onder /srv/studio, studio:studio 0750):
+#   /srv/studio/code/werkplek                 overlay (srv-studio-code-werkplek.mount): code (alleen-lezen) + staat (data/werkplek/boven)
+#   /srv/studio/code/werkplek-ax42/start      werkplek_ax42_start.py: start de ongewijzigde server met de Gemini-credential
+#   /srv/studio/code/venv-werkplek            vastgepinde interpreter      /srv/studio/code/trend-pipeline   codepin (root)
+#   /srv/studio/data/werkplek/boven           de staat (upperdir; enige schrijfplek naast tmp en seo-inbox)
+#   /srv/studio/data/werkplek/seo-inbox       SEO_INBOX (berichten van het SEO-paneel)   /srv/studio/tmp/werkplek  TMPDIR
+# Geheimen: alleen LoadCredential (gemini). Geen Environment=/EnvironmentFile= met sleutels.
 
 [Unit]
 Description=Werkplek 8812 (artikelwerkplek AI-trends, 127.0.0.1:8812)
-After=network-online.target
+After=network-online.target srv-studio-code-werkplek.mount
 Wants=network-online.target
+Requires=srv-studio-code-werkplek.mount
 StartLimitIntervalSec=600
 StartLimitBurst=5
 
@@ -30,7 +26,7 @@ Type=simple
 User=studio
 Group=studio
 WorkingDirectory=/srv/studio/code/werkplek/trends-v2b
-ExecStart=/srv/studio/code/venv-werkplek/bin/python /srv/studio/code/werkplek/trends-v2b/werkplek_server.py 8812
+ExecStart=/srv/studio/code/venv-werkplek/bin/python /srv/studio/code/werkplek-ax42/start/werkplek_ax42_start.py /srv/studio/code/werkplek/trends-v2b/werkplek_server.py 8812
 Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TMPDIR=/srv/studio/tmp/werkplek
 LoadCredential=gemini:/etc/werkplek-8812/gemini
 Restart=on-failure
@@ -43,8 +39,7 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
-ReadWritePaths=/srv/studio/code/werkplek/trends-v2b /srv/studio/tmp/werkplek
-ReadOnlyPaths=/srv/studio/code/werkplek/trends-v2b/werkplek_server.py /srv/studio/code/werkplek/trends-v2b/werkplek-code.conf
+ReadWritePaths=/srv/studio/code/werkplek /srv/studio/data/werkplek/seo-inbox /srv/studio/tmp/werkplek
 PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes

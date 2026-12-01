@@ -1,36 +1,43 @@
 #!/usr/bin/env python3
-"""draai_proeven.py (ax42-8812): de proeven van het systemd-pakket op de Mac, zonder systemd, zonder ssh en zonder 8812 te raken.
+"""draai_proeven.py (ax42-8812-498ed08d): de proeven van het pakket op de Mac, zonder systemd, zonder ssh en zonder 8812 te raken.
 
   python3 -I proeven/draai_proeven.py --alle            alle proeven
-  python3 -I proeven/draai_proeven.py --proef unit      één proef (herhaalbaar: --proef unit --proef migratie)
+  python3 -I proeven/draai_proeven.py --proef indeling  één proef (herhaalbaar)
 
-Proeven: syntaxis, droog, unit, migratie, credential, terugval. Elke proef schrijft proeven/<naam>.log; dat log noemt de proefnaam en
-eindigt op 'exitcode: <n>'. Elke proef bouwt zijn eigen fixture in een tijdelijke map (TMPDIR) en leegt die na afloop (bestanden eerst
-op 0 bytes, dan weg). Er blijft geen proces achter: een luisterende socket voor een negatieve proef wordt binnen de proef gesloten.
-Exit 0 = alle gekozen proeven groen, 1 = minstens één rood, 2 = verkeerd gebruik.
+Proeven: syntaxis, unit, droog, indeling, start, rookproef-http, rookproef-browser, terugzet. Elke proef schrijft proeven/<naam>.log; dat
+log noemt de proefnaam en eindigt op 'exitcode: <n>'. Elke proef bouwt zijn eigen fixture in TMPDIR (ax42-<naam>-*): een APFS-kloon
+(cp -c) van de live rij-artikelen-boom, die alleen gelezen wordt, en leegt die na afloop (bestanden eerst op 0 bytes, dan weg).
+Een proefserver draait binnen de proef op een vrije poort (nooit 8812), met een nep-credential, HOME in TMPDIR (geen echte sleutels) en
+een lege takenwachtrij (de werkers pakken niets op); hij wordt in een finally gestopt. Exit 0 = alle gekozen proeven groen, 1 = rood.
 """
 import argparse
 import hashlib
-import io
+import json
 import os
 import re
 import shutil
 import socket
-import stat
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
+import urllib.request
 from pathlib import Path
 
 PAKKET = Path(__file__).resolve().parent.parent
 PROEVEN = PAKKET / "proeven"
+sys.path.insert(0, str(PAKKET))
+import indeling  # noqa: E402
+
+RIJ = Path("/Users/richardvanhooijdonk/toezicht-gereedschap/rij-artikelen")
 MAC_PY = Path("/Users/richardvanhooijdonk/Developer/trend-pipeline/venv/bin/python")
 MAC_CODE = Path("/Users/richardvanhooijdonk/Developer/trend-pipeline/.claude/worktrees/studio2-20260928")
+MANIFEST = PAKKET / "bron-498ed08d" / "MANIFEST.sha256"
 COMMIT = "ce5d9fc83bbaeae3f3f2277ab6609b77e16ca4a3"
-SCRIPTS = ("installeer-ax42-8812.sh", "migratie-longread-nl.sh", "terugval-ax42-8812.sh")
-NEPSLEUTEL = "proefsleutel-ax42-8812-NIETECHT-7f3a9c"
+SCRIPTS = ("installeer-ax42-8812.sh", "terugzet-ax42-8812.sh")
+PYS = ("indeling.py", "werkplek_ax42_start.py", "rookproef-8812.py", "proeven/draai_proeven.py", "proeven/unit_toets.py",
+       "proeven/maak_bron_sha.py")
+NEPSLEUTEL = "proefsleutel-ax42-8812-NIETECHT-4b7e1d"
 
 
 class Log:
@@ -54,9 +61,8 @@ class Log:
         return code
 
 
-def draai(log, cmd, env=None, cwd=None, toon=True):
-    """Draait cmd (lijst), zet commando, uitvoer en exit in het log; geeft (exit, uitvoer)."""
-    r = subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=cwd, timeout=300)
+def draai(log, cmd, env=None, cwd=None, toon=True, timeout=300):
+    r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, env=env, cwd=cwd, timeout=timeout)
     uit = r.stdout + r.stderr
     log.regel(f"$ {' '.join(str(c) for c in cmd)}")
     if toon:
@@ -83,22 +89,6 @@ def leeg_weg(p):
     shutil.rmtree(p)
 
 
-def boom_sha(wortel):
-    """Eigen, onafhankelijke telling: relatief pad -> sha256 / 'link:<doel>' / 'map' (niet via migratie_hulp.py)."""
-    uit = {}
-    for d, mappen, bestanden in os.walk(wortel):
-        for n in mappen + bestanden:
-            p = Path(d) / n
-            rel = str(p.relative_to(wortel))
-            if p.is_symlink():
-                uit[rel] = "link:" + os.readlink(p)
-            elif p.is_dir():
-                uit[rel] = f"map {stat.S_IMODE(p.stat().st_mode):o}"
-            else:
-                uit[rel] = hashlib.sha256(p.read_bytes()).hexdigest() + f" {stat.S_IMODE(p.stat().st_mode):o}"
-    return uit
-
-
 def vrije_poort():
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
@@ -107,442 +97,469 @@ def vrije_poort():
     return p
 
 
-CODEPIN = "/srv/studio/code/trend-pipeline"
+def kloon_rij(doel: Path) -> Path:
+    """APFS-kloon (cp -c) van trends-v2b en <maker>/uit uit de live boom: de proeven lezen de bron nooit tijdens een schrijfactie."""
+    doel.mkdir(parents=True)
+    for top in ("trends-v2b", *(f"{m}/uit" for m in indeling.MAKERS)):
+        if (RIJ / top).exists():
+            (doel / top).parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["cp", "-c", "-R", "-p", str(RIJ / top), str(doel / top)], check=True)
+    return doel
 
 
-def env_bestand(map_, origin="https://werkplek.voorbeeld.nl", commit=COMMIT, extra="", code=CODEPIN):
-    p = map_ / "werkplek-8812.env"
+def splits(log, rij: Path, uit: Path):
+    return draai(log, [sys.executable, "-I", PAKKET / "indeling.py", "splits", "--bron", rij, "--manifest", MANIFEST, "--uit", uit, "--echt"])
+
+
+def samenvoegen(uit: Path, samen: Path, seo: Path):
+    """De overlay op de Mac nagebootst: codelaag, dan datalaag (upper) erover, dan de AX42-conf (bovenste lowerdir)."""
+    samen.mkdir(parents=True)
+    for deel in ("code", "data"):
+        subprocess.run(["cp", "-c", "-R", "-p", f"{uit / deel}/.", str(samen)], check=True)
+    (samen / "trends-v2b" / "werkplek-code.conf").unlink()
+    (samen / "trends-v2b" / "werkplek-code.conf").write_text(
+        f"# AX42-laag (proef)\nCODE={MAC_CODE}\nORIGIN=https://werkplek.voorbeeld.nl\nSEO_INBOX={seo}\n", encoding="utf-8")
+
+
+def schone_env(tmp: Path, cred: Path | None):
+    (tmp / "thuis").mkdir(exist_ok=True)
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp / "thuis"), "TMPDIR": str(tmp), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1",
+           "LANG": "nl_NL.UTF-8"}
+    if cred is not None:
+        env["CREDENTIALS_DIRECTORY"] = str(cred)
+    return env
+
+
+class Proefserver:
+    """De starter + ongewijzigde server uit de nagebootste overlay op een vrije poort; altijd gestopt in __exit__."""
+
+    def __init__(self, log, tmp: Path, samen: Path, cred: Path):
+        self.log, self.tmp, self.samen, self.cred = log, tmp, samen, cred
+        self.poort, self.proces = vrije_poort(), None
+
+    def __enter__(self):
+        self.uitvoer = open(self.tmp / "server.out", "w")
+        cmd = [str(MAC_PY), str(PAKKET / "werkplek_ax42_start.py"), str(self.samen / "trends-v2b" / "werkplek_server.py"), str(self.poort)]
+        self.log.regel(f"$ (proefserver) {' '.join(cmd)}")
+        self.proces = subprocess.Popen(cmd, env=schone_env(self.tmp, self.cred), stdout=self.uitvoer, stderr=subprocess.STDOUT,
+                                       cwd=self.samen / "trends-v2b", stdin=subprocess.DEVNULL)
+        for _ in range(300):
+            try:
+                socket.create_connection(("127.0.0.1", self.poort), 0.2).close()
+                return self
+            except OSError:
+                if self.proces.poll() is not None:
+                    break
+                time.sleep(0.1)
+        return self
+
+    def __exit__(self, *a):
+        if self.proces and self.proces.poll() is None:
+            self.proces.terminate()
+            try:
+                self.proces.wait(10)
+            except subprocess.TimeoutExpired:
+                self.proces.kill()
+                self.proces.wait(5)
+        self.uitvoer.close()
+        self.log.regels += [f"  server| {x}" for x in (self.tmp / "server.out").read_text(errors="replace").splitlines()[-15:]]
+        self.log.regel(f"  proefserver gestopt (exit {self.proces.returncode if self.proces else '?'})")
+
+
+def bouw_overlay(log, tmp: Path):
+    rij = kloon_rij(tmp / "rij")
+    uit = tmp / "uit"
+    rc, _ = splits(log, rij, uit)
+    log.eis("indeling.py splits op de kloon van live: GROEN", rc == 0)
+    samen = tmp / "samen"
+    (tmp / "seo").mkdir()
+    samenvoegen(uit, samen, tmp / "seo")
+    (samen / "trends-v2b" / "werkplek-taken.jsonl").write_bytes(b"")  # proefkopie: geen werk voor de werkers (niets betaalds)
+    cred = tmp / "cred"
+    cred.mkdir()
+    (cred / "gemini").write_text(NEPSLEUTEL + "\n")
+    return uit, samen, cred
+
+
+# ---------------------------------------------------------------------------------------------------------------------------- proeven
+
+def proef_syntaxis(log):
+    for s in SCRIPTS:
+        rc, _ = draai(log, ["/bin/bash", "-n", PAKKET / s])
+        log.eis(f"bash -n {s}", rc == 0)
+        log.eis(f"{s} begint met #!/usr/bin/env bash", (PAKKET / s).read_text().startswith("#!/usr/bin/env bash\n"))
+    for p in PYS:
+        try:
+            compile((PAKKET / p).read_text(encoding="utf-8"), p, "exec")
+            log.eis(f"python compileert (in het geheugen) {p}", True)
+        except SyntaxError as e:
+            log.eis(f"python compileert {p}", False, str(e))
+    rc, uit = draai(log, [sys.executable, "-I", PROEVEN / "maak_bron_sha.py", "--controleer"])
+    log.eis("BRON-SHA256SUMS klopt", rc == 0 and "klopt" in uit)
+    log.eis("bron-498ed08d/MANIFEST.sha256: sha8 = 498ed08d, 73 regels",
+            indeling.sha(MANIFEST)[:8] == "498ed08d" and len(MANIFEST.read_text().splitlines()) == 73)
+    tmp = tmpmap("syntaxis")
+    try:
+        kapot = tmp / "kapot.sh"
+        kapot.write_text((PAKKET / SCRIPTS[0]).read_text().replace("\nfi\n", "\n", 1))
+        rc, _ = draai(log, ["/bin/bash", "-n", kapot], toon=False)
+        log.eis("negatief: kopie zonder 'fi' -> bash -n ROOD", rc != 0)
+    finally:
+        leeg_weg(tmp)
+    log.eis("systemd-analyze: niet op deze Mac (NVT; draait in installeer stap 12)", shutil.which("systemd-analyze") is None)
+
+
+def proef_unit(log):
+    server = RIJ / "trends-v2b" / "werkplek_server.py"
+    rc, _ = draai(log, [sys.executable, "-I", PROEVEN / "unit_toets.py", PAKKET / "werkplek-8812.service",
+                        PAKKET / "srv-studio-code-werkplek.mount", server, PAKKET / "werkplek_ax42_start.py"])
+    log.eis("unit_toets: alle eisen OK", rc == 0)
+    svc, mnt = (PAKKET / "werkplek-8812.service").read_text(), (PAKKET / "srv-studio-code-werkplek.mount").read_text()
+    mutanten = [
+        ("svc", "User=studio", "User=root"),
+        ("svc", "ProtectSystem=strict", "ProtectSystem=full"),
+        ("svc", "RestartPreventExitStatus=78", "RestartPreventExitStatus=1"),
+        ("svc", "ReadWritePaths=/srv/studio/code/werkplek /srv/studio/data/werkplek/seo-inbox /srv/studio/tmp/werkplek",
+         "ReadWritePaths=/srv/studio/code/werkplek /srv/studio/code/werkplek-498ed08d /srv/studio/data/werkplek/seo-inbox /srv/studio/tmp/werkplek"),
+        ("svc", "Requires=srv-studio-code-werkplek.mount\n", ""),
+        ("svc", "PYTHONDONTWRITEBYTECODE=1 ", ""),
+        ("svc", "LoadCredential=gemini:/etc/werkplek-8812/gemini", "Environment=GEMINI_API_KEY=x"),
+        ("svc", "/srv/studio/code/werkplek-ax42/start/werkplek_ax42_start.py ", ""),
+        ("mnt", "upperdir=/srv/studio/data/werkplek/boven", "upperdir=/srv/studio/code/werkplek-staat"),
+        ("mnt", "workdir=/srv/studio/tmp/werkplek-overlay", "workdir=/srv/studio/data/werkplek/werk"),
+        ("mnt", "lowerdir=/srv/studio/code/werkplek-ax42/laag:/srv/studio/code/werkplek-498ed08d",
+         "lowerdir=/srv/studio/code/werkplek-498ed08d:/srv/studio/code/werkplek-ax42/laag"),
+        ("mnt", "Type=overlay", "Type=none"),
+        ("mnt", "upperdir=/srv/studio/data/werkplek/boven", "upperdir=/srv/bouwproef/spiegel/werkplek"),
+    ]
+    tmp = tmpmap("unit")
+    try:
+        for i, (welk, oud, nieuw) in enumerate(mutanten):
+            bron = svc if welk == "svc" else mnt
+            assert ("\n" + oud if (oud[0].isupper() and oud[1].islower()) else oud) in bron, oud
+            d = tmp / f"m{i}"
+            d.mkdir()
+            anker = "\n" if (oud[0].isupper() and oud[1].islower()) else ""  # Sleutel=-mutanten op de regel zelf, niet in het kopcommentaar
+            gemuteerd = bron.replace(anker + oud, anker + nieuw, 1)
+            (d / "werkplek-8812.service").write_text(gemuteerd if welk == "svc" else svc)
+            (d / "srv-studio-code-werkplek.mount").write_text(gemuteerd if welk == "mnt" else mnt)
+            rc, uit = draai(log, [sys.executable, "-I", PROEVEN / "unit_toets.py", d / "werkplek-8812.service", d / "srv-studio-code-werkplek.mount"],
+                            toon=False)
+            log.eis(f"mutant {welk}: '{oud[:60]}' -> '{nieuw[:60]}' wordt ROOD", rc == 1,
+                    "; ".join(r for r in uit.splitlines() if r.startswith("ROOD"))[:200])
+    finally:
+        leeg_weg(tmp)
+
+
+def env_bestand(map_, origin="https://werkplek.voorbeeld.nl", commit=COMMIT, code="/srv/studio/code/trend-pipeline", extra=""):
+    p = map_ / f"werkplek-8812-{len(list(map_.glob('werkplek-8812-*.env')))}.env"  # elk een eigen bestand: geen overschreven env
     tekst = (PAKKET / "werkplek-8812.env.voorbeeld").read_text().replace("https://werkplek.<domein>", origin).replace("<commit-sha>", commit)
-    assert f"WERKPLEK_CODE={CODEPIN}\n" in tekst
-    tekst = tekst.replace(f"WERKPLEK_CODE={CODEPIN}\n", f"WERKPLEK_CODE={code}\n")
+    tekst = tekst.replace("WERKPLEK_CODE=/srv/studio/code/trend-pipeline\n", f"WERKPLEK_CODE={code}\n")
     p.write_text(tekst + extra)
     return p
 
 
-def maak_fixture(wortel, ax42=False):
-    """Kleine rij-artikelen-boom met de kernbestanden van longread-nl, media, makeruitvoer, een symlink, een lege map en een spatie."""
-    t = wortel / "trends-v2b"
-    for d in ("uitingen", "werkplek-media/schets", "a2-fotos", "topbeeld/ref", "leeg"):
-        (t / d).mkdir(parents=True)
-    (t / "werkplek-keten.json").write_text('{"artikel": {"sha": "abc"}, "media": {"x": {"src": "werkplek-media/schets/a.png"}},'
-                                           ' "uit": "/uit/video/uit-1.mp4", "weg": "a2-fotos/bestaat-niet.jpg"}')
-    (t / "werkplek-stand.json").write_text('{"stand": {"creatie": {"titel": "AI-trends 2027"}}}')
-    (t / "v5_writer.json").write_text('{"article": {"blocks": []}, "metadata": {"title": "AI-trends 2027"}}')
-    (t / "werkplek-taken.jsonl").write_text('{"id": "T1"}\n')
-    (t / "werkplek-kosten.json").write_text('{"boekingen": []}')
-    (t / ".werkplek-sessies").write_text("sessie-fixture\n")
-    os.chmod(t / ".werkplek-sessies", 0o600)
-    (t / "uitingen" / "social-nl.json").write_text('{"beeld": "a2-fotos/foto-2.jpg", "ref": "topbeeld/ref/r.png"}')
-    (t / "werkplek-media" / "schets" / "a.png").write_bytes(bytes(range(256)) * 40)
-    (t / "a2-fotos" / "foto 1.jpg").write_bytes(b"\xff\xd8" + os.urandom(3000))
-    (t / "a2-fotos" / "foto-2.jpg").write_bytes(b"\xff\xd8" + os.urandom(1000))
-    (t / "topbeeld" / "ref" / "r.png").write_bytes(b"\x89PNG" + os.urandom(500))
-    os.symlink("schets/a.png", t / "werkplek-media" / "laatste.png")
-    (t / "werkplek_server.py").write_text("# fixture: " + ("ax42-server" if ax42 else "mac-server") + "\n")
-    (t / "werkplek-code.conf").write_text("CODE=" + (CODEPIN if ax42 else "/Users/x/studio2") + "\n")
-    if ax42:
-        (t / "werkplek_server.py.voor-ax42").write_text("# fixture: mac-server\n")
-        (t / "werkplek-code.conf.voor-ax42").write_text("CODE=/Users/x/studio2\n")
-        (t / "werkplek-taken.jsonl").write_text('{"id": "T1"}\n{"id": "T2-op-de-ax42"}\n')
-    for maker, naam in (("video", "uit-1.mp4"), ("ebook", "boek.pdf")):
-        (wortel / maker / "uit").mkdir(parents=True)
-        (wortel / maker / "uit" / naam).write_bytes(os.urandom(2048))
-    (wortel / "video" / "werkmap-niet-mee.txt").write_text("valt buiten <maker>/uit\n")
-
-
-def alleen_lezen(p, aan=True):
-    for d, mappen, bestanden in os.walk(p):
-        for n in bestanden:
-            f = Path(d) / n
-            if not f.is_symlink():
-                os.chmod(f, stat.S_IMODE(f.stat().st_mode) & ~0o222 if aan else stat.S_IMODE(f.stat().st_mode) | 0o200)
-        os.chmod(d, stat.S_IMODE(os.stat(d).st_mode) & ~0o222 if aan else stat.S_IMODE(os.stat(d).st_mode) | 0o200)
-
-
-# ---------------------------------------------------------------------------------------------------------------------------------- proeven
-
-def proef_syntaxis(log):
-    for s in SCRIPTS:
-        rc, _ = draai(log, ["/bin/bash", "-n", str(PAKKET / s)])
-        log.eis(f"bash -n {s} (macOS /bin/bash 3.2)", rc == 0)
-        eerste = (PAKKET / s).read_text().splitlines()[0]
-        log.eis(f"{s}: shebang #!/usr/bin/env bash", eerste == "#!/usr/bin/env bash", eerste)
-    rc, uit = draai(log, ["/bin/bash", "--version"])
-    log.eis("bash-versie vastgelegd", rc == 0, uit.splitlines()[0] if uit else "")
-    sc = shutil.which("shellcheck")
-    if sc:
-        rc, _ = draai(log, [sc, "-s", "bash", *[str(PAKKET / s) for s in SCRIPTS]])
-        log.eis("shellcheck", rc == 0)
-    else:
-        log.regel("NVT shellcheck: niet geïnstalleerd op deze Mac (which shellcheck leeg); bash -n en de gedragsproeven hieronder tellen")
-    for p in ("migratie_hulp.py", "server/werkplek_server.py", "proeven/unit_toets.py", "proeven/maak_bron_sha.py", "proeven/draai_proeven.py"):
-        try:
-            compile((PAKKET / p).read_text(encoding="utf-8"), p, "exec")
-            log.eis(f"python compileert (zonder __pycache__): {p}", True)
-        except SyntaxError as e:
-            log.eis(f"python compileert: {p}", False, str(e))
-    rc, uit = draai(log, [sys.executable, "-I", str(PROEVEN / "maak_bron_sha.py"), "--controleer"])
-    log.eis("BRON-SHA256SUMS klopt met de pakketbestanden", rc == 0, uit.strip())
-    t = tmpmap("syntaxis")
-    try:
-        kapot = t / "kapot.sh"
-        kapot.write_text((PAKKET / "installeer-ax42-8812.sh").read_text().replace("\nfi\n", "\n", 1))
-        rc, _ = draai(log, ["/bin/bash", "-n", str(kapot)])
-        log.eis("negatief: bash -n keurt een kopie met een weggehaalde 'fi' af", rc != 0)
-    finally:
-        leeg_weg(t)
-
-
 def proef_droog(log):
-    t = tmpmap("droog")
+    tmp = tmpmap("droog")
     try:
-        env = env_bestand(t)
-        voor = {p: os.path.exists(p) for p in ("/srv/studio", "/srv/werkplek-8812", "/etc/werkplek-8812", "/etc/systemd/system/werkplek-8812.service")}
-        rc, uit = draai(log, ["/bin/bash", str(PAKKET / "installeer-ax42-8812.sh"), "--env", str(env)])
-        log.eis("installeer --droog (standaard) exit 0", rc == 0)
-        log.eis("17 stappen getoond", sum(r.startswith("STAP ") for r in uit.splitlines()) == 17)
-        log.eis("bron-sha: alle zeven pakketbestanden 'ok'", uit.count("\n   ok ") == 7)
-        log.eis("droog voert niets uit (geen ECHT>)", "ECHT>" not in uit)
-        log.eis("eindregel DROOG KLAAR ... niets gewijzigd", "DROOG KLAAR" in uit and "niets gewijzigd" in uit)
-        log.eis("conf toont ORIGIN en CODE uit de env", "     | ORIGIN=https://werkplek.voorbeeld.nl" in uit
-                and f"     | CODE={CODEPIN}" in uit)
-        # ax42-8812-paden: elk /srv-pad in de droog-uitvoer ligt onder /srv/studio/; buiten /srv alleen de credential en de unit in /etc
-        srv = sorted(set(re.findall(r"/srv/[^\s:'\")(,;]*", uit)))
-        log.regel("droog: /srv-paden in de uitvoer: " + " ".join(srv))
-        log.eis("droog: alle /srv-paden onder /srv/studio/ (geen /srv/bouwproef, geen /srv/werkplek-8812)",
-                srv and all(x == "/srv/studio" or x.startswith("/srv/studio/") for x in srv),
-                f"buiten: {[x for x in srv if x != '/srv/studio' and not x.startswith('/srv/studio/')]}")
-        nodig = ("/srv/studio/code/werkplek", "/srv/studio/code/werkplek/trends-v2b", "/srv/studio/code/werkplek/trends-v2b/werkplek_server.py",
-                 "/srv/studio/code/venv-werkplek/bin/python", "/srv/studio/code/trend-pipeline", "/srv/studio/tmp/werkplek",
-                 "/srv/studio/data/werkplek")
-        log.eis("droog: toont werkplek (code + staat), venv, codepin, tmp en de ongebruikte datamap", all(n in srv for n in nodig),
-                f"ontbreekt: {[n for n in nodig if n not in srv]}")
-        log.eis("droog: basis studio 750 getoond", "PAD basis       /srv/studio (eigenaar studio, 750)" in uit)
-        etc = sorted(set(re.findall(r"/etc/[^\s:'\")(,;]*", uit)))
-        log.eis("droog: buiten /srv alleen /etc/werkplek-8812/gemini en de unit", set(etc) <= {"/etc/werkplek-8812/gemini",
-                "/etc/systemd/system/werkplek-8812.service"}, f"/etc: {etc}")
-        log.eis("geen /srv/studio, /srv/werkplek-8812, /etc/werkplek-8812 of unit aangemaakt",
-                voor == {p: os.path.exists(p) for p in voor} and not any(voor.values()))
-        rc, uit = draai(log, ["/bin/bash", str(PAKKET / "installeer-ax42-8812.sh"), "--env", str(env), "--droog"])
-        log.eis("installeer --droog expliciet exit 0", rc == 0 and "DROOG KLAAR" in uit)
-        # negatieve gevallen
-        rc, uit = draai(log, ["/bin/bash", str(PAKKET / "installeer-ax42-8812.sh"), "--env", str(PAKKET / "werkplek-8812.env.voorbeeld")])
-        log.eis("negatief: niet ingevulde env.voorbeeld -> exit 1 (plaatshouder)", rc == 1 and "plaatshouder" in uit)
-        for origin, wat in (("https://Werkplek.voorbeeld.nl", "hoofdletters"), ("https://werkplek.voorbeeld.nl/", "slash"),
-                            ("https://werkplek.voorbeeld.nl:443", "poort"), ("http://werkplek.voorbeeld.nl", "http")):
-            rc, uit = draai(log, ["/bin/bash", str(PAKKET / "installeer-ax42-8812.sh"), "--env", str(env_bestand(t, origin=origin))])
-            log.eis(f"negatief: ORIGIN met {wat} -> exit 1", rc == 1 and "heeft niet de vorm" in uit)
-        rc, uit = draai(log, ["/bin/bash", str(PAKKET / "installeer-ax42-8812.sh"), "--env", str(env_bestand(t, commit="ce5d9fc"))])
-        log.eis("negatief: korte commit -> exit 1", rc == 1 and "40 hex" in uit)
-        rc, uit = draai(log, ["/bin/bash", str(PAKKET / "installeer-ax42-8812.sh"), "--env",
-                              str(env_bestand(t, extra=f"GEMINI_API_KEY={NEPSLEUTEL}\n"))])
-        log.eis("negatief: sleutel in de env -> exit 1 (onbekende sleutel)", rc == 1 and "onbekende sleutel in" in uit)
-        rc, uit = draai(log, ["/bin/bash", str(PAKKET / "installeer-ax42-8812.sh"), "--env", str(env_bestand(t)), "--echt"])
-        log.eis("negatief: --echt op de Mac -> exit 1 (geen systemd)", rc == 1 and "geen systemd op deze host" in uit)
-        for code, wat in (("/srv/bouwproef/spiegel/trend-pipeline", "onder /srv/bouwproef"), ("/srv/werkplek-8812/code/trend-pipeline", "oud pad"),
-                          ("/srv/studio/tmp/trend-pipeline", "niet onder code/"), ("/srv/studio/code/../../bouwproef/spiegel/tp", "via ..")):
-            rc, uit = draai(log, ["/bin/bash", str(PAKKET / "installeer-ax42-8812.sh"), "--env", str(env_bestand(t, code=code))])
-            log.eis(f"negatief: WERKPLEK_CODE {wat} -> stap 2 ROOD", rc == 1 and "AFGEBROKEN bij stap 2" in uit)
-        env = env_bestand(t)  # env_bestand schrijft steeds hetzelfde bestand: terug naar de geldige env voor de proeven hieronder
-        rc, uit = draai(log, ["/bin/bash", str(PAKKET / "installeer-ax42-8812.sh"), "--env", str(env), "--vals"])
+        lijsten = tmp / "lijsten"
+        lijsten.mkdir()
+        (lijsten / "CODE.sha256").write_text("")
+        (lijsten / "DATA.sha256").write_text("")
+        env = env_bestand(tmp)
+        rc, uit = draai(log, ["/bin/bash", PAKKET / "installeer-ax42-8812.sh", "--env", env, "--lijsten", lijsten])
+        log.eis("droog: exit 0", rc == 0)
+        log.eis("droog: 20 stappen", all(f"STAP {n} " in uit for n in range(1, 21)) and "STAP 21 " not in uit)
+        log.eis("droog: geen ECHT>-regel", "ECHT>" not in uit)
+        log.eis("droog: DROOG KLAAR", "DROOG KLAAR" in uit)
+        srv = sorted(set(re.findall(r"/srv/[^\s'\":,;]*", uit)))
+        log.regel(f"  /srv-paden in de droge uitvoer: {' '.join(srv)}")
+        log.eis("droog: elk /srv-pad onder /srv/studio", srv and all(p == "/srv/studio" or p.startswith("/srv/studio/") for p in srv))
+        for pad in ("PAD code        /srv/studio/code/werkplek-498ed08d", "PAD data        /srv/studio/data/werkplek/boven",
+                    "PAD overlay     /srv/studio/code/werkplek", "PAD ax42-laag   /srv/studio/code/werkplek-ax42/laag"):
+            log.eis(f"droog toont '{pad}'", pad in uit)
+        log.eis("droog: conf van de AX42-laag met SEO_INBOX in data", "SEO_INBOX=/srv/studio/data/werkplek/seo-inbox" in uit)
+        log.eis("droog: overlay-schrijfproef als studio getoond", "DROOG> systemd-run" in uit and ".ax42-schrijfproef" in uit)
+        log.eis("droog: rookproef in stap 19 getoond", "rookproef-8812.py --poort 8812" in uit)
+        log.eis("droog: niets aangemaakt in /srv/studio", not Path("/srv/studio").exists())
+        negatieven = [
+            ("env met plaatshouder", ["--env", env_bestand(tmp, commit="<commit-sha>"), "--lijsten", lijsten], "stap 2"),
+            ("Origin met hoofdletter", ["--env", env_bestand(tmp, origin="https://Werkplek.voorbeeld.nl"), "--lijsten", lijsten], "stap 2"),
+            ("CODE buiten /srv/studio/code", ["--env", env_bestand(tmp, code="/srv/bouwproef/trend-pipeline"), "--lijsten", lijsten], "stap 2"),
+            ("CODE in de codelaag", ["--env", env_bestand(tmp, code="/srv/studio/code/werkplek-498ed08d/x"), "--lijsten", lijsten], "stap 2"),
+            ("onbekende env-sleutel", ["--env", env_bestand(tmp, extra="GEMINI_API_KEY=x\n"), "--lijsten", lijsten], "stap 2"),
+            ("lijsten ontbreken", ["--env", env_bestand(tmp), "--lijsten", tmp / "nergens"], "stap 7"),
+        ]
+        for naam, args, waar in negatieven:
+            rc, uit = draai(log, ["/bin/bash", PAKKET / "installeer-ax42-8812.sh", *args], toon=False)
+            regel = next((r for r in uit.splitlines() if r.startswith("AFGEBROKEN")), "")
+            log.eis(f"negatief: {naam} -> ROOD bij {waar}", rc == 1 and f"AFGEBROKEN bij {waar} " in regel, regel)
+        rc, _ = draai(log, ["/bin/bash", PAKKET / "installeer-ax42-8812.sh", "--env", env_bestand(tmp), "--lijsten", lijsten, "--onzin"], toon=False)
         log.eis("negatief: onbekende optie -> exit 2", rc == 2)
-        kopie = t / "pakket"
-        kopie.mkdir()
-        for f in ("BRON-SHA256SUMS", "installeer-ax42-8812.sh", "migratie-longread-nl.sh", "migratie_hulp.py", "terugval-ax42-8812.sh",
-                  "werkplek-8812.service", "werkplek-8812.env.voorbeeld", "server/werkplek_server.py"):
-            (kopie / f).parent.mkdir(exist_ok=True)
-            shutil.copy2(PAKKET / f, kopie / f)
-        srv = kopie / "server" / "werkplek_server.py"
-        b = bytearray(srv.read_bytes()); b[100] ^= 1; srv.write_bytes(bytes(b))
-        rc, uit = draai(log, ["/bin/bash", str(kopie / "installeer-ax42-8812.sh"), "--env", str(env)])
-        log.eis("negatief: één bit anders in de serverkopie -> stap 1 ROOD (bron-sha)", rc == 1 and "AFGEBROKEN bij stap 1" in uit
-                and "sha256 wijkt af voor server/werkplek_server.py" in uit)
-        u = kopie / "werkplek-8812.service"
-        u.write_text(u.read_text().replace("User=studio", "User=root"))
-        shutil.copy2(PAKKET / "server" / "werkplek_server.py", srv)
-        m = kopie / "BRON-SHA256SUMS"
-        m.write_text("".join(f"{hashlib.sha256((kopie / f).read_bytes()).hexdigest()}  {f}\n"
-                             for f in [r.split("  ", 1)[1] for r in m.read_text().splitlines()]))
-        log.regel("kopie: User=studio -> User=root in de unit en BRON-SHA256SUMS van de kopie bijgewerkt (stap 1 blijft groen)")
-        rc, uit = draai(log, ["/bin/bash", str(kopie / "installeer-ax42-8812.sh"), "--env", str(env)])
-        log.eis("negatief: unit met User=root (sha's bijgewerkt) -> stap 3 ROOD (unit en script lopen uiteen)",
-                rc == 1 and "AFGEBROKEN bij stap 3" in uit and "User=studio" in uit)
-        u.write_text((PAKKET / "werkplek-8812.service").read_text().replace("\nUMask=0027\n", "\nUMask=0027\nBindReadOnlyPaths=/srv/bouwproef/spiegel\n"))
-        m.write_text("".join(f"{hashlib.sha256((kopie / f).read_bytes()).hexdigest()}  {f}\n"
-                             for f in [r.split("  ", 1)[1] for r in m.read_text().splitlines()]))
-        log.regel("kopie: unit met BindReadOnlyPaths=/srv/bouwproef/spiegel en bijgewerkte BRON-SHA256SUMS")
-        rc, uit = draai(log, ["/bin/bash", str(kopie / "installeer-ax42-8812.sh"), "--env", str(env)])
-        log.eis("negatief: unit met een /srv-pad buiten /srv/studio -> stap 3 ROOD", rc == 1 and "AFGEBROKEN bij stap 3" in uit
-                and "buiten /srv/studio: /srv/bouwproef/spiegel" in uit)
+        rc, uit = draai(log, ["/bin/bash", PAKKET / "installeer-ax42-8812.sh", "--env", env_bestand(tmp), "--lijsten", lijsten, "--echt"], toon=False)
+        log.eis("negatief: --echt zonder systemd -> ROOD bij stap 0", rc == 1 and "AFGEBROKEN bij stap 0 (echt)" in uit)
+        # pakketkopie met een gewijzigd bestand of een uiteenlopende unit
+        for naam, bestand, oud, nieuw, waar in (
+                ("bit-flip in de starter", "werkplek_ax42_start.py", "exit(78)", "exit(79)", "stap 1"),
+                ("mount met upperdir in code", "srv-studio-code-werkplek.mount", "upperdir=/srv/studio/data/werkplek/boven",
+                 "upperdir=/srv/studio/code/werkplek-staat", "stap 3"),
+                ("unit met /srv/bouwproef", "werkplek-8812.service", "ReadWritePaths=/srv/studio/code/werkplek ",
+                 "ReadWritePaths=/srv/bouwproef/spiegel /srv/studio/code/werkplek ", "stap 3")):
+            kopie = tmp / f"pakket-{bestand}"
+            shutil.copytree(PAKKET, kopie, ignore=shutil.ignore_patterns(".claude", "proeven", "vervallen-v1", "*.log"))
+            (kopie / bestand).write_text((kopie / bestand).read_text().replace(oud, nieuw, 1))
+            if waar == "stap 3":  # bewust: de bron-sha meebijwerken, zodat stap 3 (samenhang) de afwijking moet vangen
+                regels = [r if not r.endswith(f"  {bestand}") else f"{indeling.sha(kopie / bestand)}  {bestand}"
+                          for r in (kopie / "BRON-SHA256SUMS").read_text().splitlines()]
+                (kopie / "BRON-SHA256SUMS").write_text("\n".join(regels) + "\n")
+            rc, uit = draai(log, ["/bin/bash", kopie / "installeer-ax42-8812.sh", "--env", env_bestand(tmp), "--lijsten", lijsten], toon=False)
+            regel = next((r for r in uit.splitlines() if r.startswith("AFGEBROKEN")), "")
+            log.eis(f"negatief: {naam} -> ROOD bij {waar}", rc == 1 and f"AFGEBROKEN bij {waar} " in regel, regel)
     finally:
-        leeg_weg(t)
+        leeg_weg(tmp)
 
 
-def proef_unit(log):
-    rc, uit = draai(log, [sys.executable, "-I", str(PROEVEN / "unit_toets.py"), str(PAKKET / "werkplek-8812.service"),
-                          str(PAKKET / "server" / "werkplek_server.py")])
-    log.eis("unit_toets: alle eisen OK (23)", rc == 0 and uit.count("\nOK ") + uit.startswith("OK ") == 23 and "ROOD" not in uit)
-    if shutil.which("systemd-analyze"):
-        rc, uit = draai(log, ["systemd-analyze", "verify", str(PAKKET / "werkplek-8812.service")])
-        log.eis("systemd-analyze verify", rc == 0)
-    else:
-        log.regel("NVT systemd-analyze verify: geen systemd op de Mac; draait op de AX42 in installeer-ax42-8812.sh stap 11")
-    t = tmpmap("unit")
+def proef_indeling(log):
+    tmp = tmpmap("indeling")
     try:
-        basis = (PAKKET / "werkplek-8812.service").read_text()
-        for naam, oud, nieuw, verwacht in (
-                ("NoNewPrivileges weg", "NoNewPrivileges=yes\n", "", "ROOD NoNewPrivileges=yes"),
-                ("User=root", "User=studio", "User=root", "ROOD User= eigen niet-root"),
-                ("User=werkplek (geen toegang tot /srv/studio 750)", "User=studio", "User=werkplek", "ROOD User=studio en Group=studio"),
-                ("Restart=always", "\nRestart=on-failure\n", "\nRestart=always\n", "ROOD Restart=on-failure"),
-                ("78 weg", "\nRestartPreventExitStatus=78\n", "\nRestartPreventExitStatus=\n", "ROOD RestartPreventExitStatus"),
-                ("ReadWritePaths=/srv", "ReadWritePaths=/srv/studio/code/werkplek/trends-v2b /srv/studio/tmp/werkplek", "ReadWritePaths=/srv",
-                 "ROOD ReadWritePaths= alleen trends-v2b"),
-                ("staat naar /srv/bouwproef", "ReadWritePaths=/srv/studio/code/werkplek/trends-v2b /srv/studio/tmp/werkplek",
-                 "ReadWritePaths=/srv/studio/code/werkplek/trends-v2b /srv/studio/tmp/werkplek /srv/bouwproef/spiegel/werkplek",
-                 "ROOD alle /srv-paden in de unit onder /srv/studio/"),
-                ("oude datamap /srv/werkplek-8812", "WorkingDirectory=/srv/studio/code/werkplek/trends-v2b",
-                 "WorkingDirectory=/srv/werkplek-8812/rij-artikelen/trends-v2b", "ROOD alle /srv-paden in de unit onder /srv/studio/"),
-                ("TMPDIR weg", " TMPDIR=/srv/studio/tmp/werkplek\n", "\n", "ROOD Environment= zet TMPDIR"),
-                ("sleutel in Environment", "Environment=PYTHONDONTWRITEBYTECODE=1", f"Environment=GEMINI_API_KEY={NEPSLEUTEL} PYTHONDONTWRITEBYTECODE=1",
-                 "ROOD geen geheimen in Environment="),
-                ("EnvironmentFile erbij", "UMask=0027", "UMask=0027\nEnvironmentFile=/etc/werkplek-8812/env", "ROOD geen EnvironmentFile="),
-                ("ProtectSystem=full", "ProtectSystem=strict", "ProtectSystem=full", "ROOD ProtectSystem=strict"),
-                ("PrivateTmp=no", "PrivateTmp=yes", "PrivateTmp=no", "ROOD PrivateTmp=yes"),
-                ("LoadCredential weg", "LoadCredential=gemini:/etc/werkplek-8812/gemini\n", "", "ROOD LoadCredential=")):
-            assert oud in basis, naam
-            f = t / "mutant.service"
-            f.write_text(basis.replace(oud, nieuw, 1))
-            rc, uit = draai(log, [sys.executable, "-I", str(PROEVEN / "unit_toets.py"), str(f)])
-            log.eis(f"negatief: {naam} -> exit 1", rc == 1 and verwacht in uit)
+        rij = kloon_rij(tmp / "rij")
+        uit = tmp / "uit"
+        rc, out = draai(log, [sys.executable, "-I", PAKKET / "indeling.py", "splits", "--bron", rij, "--manifest", MANIFEST, "--uit", uit])
+        log.eis("splits droog: exit 0 en niets gekopieerd", rc == 0 and not uit.exists())
+        rc, out = splits(log, rij, uit)
+        log.eis("splits --echt: MANIFEST 498ed08d 73/73 gelijk aan live", rc == 0 and "73/73 gelijk aan live" in out)
+        code, data = indeling.lees_lijst(uit / "CODE.sha256"), indeling.lees_lijst(uit / "DATA.sha256")
+        weg = (uit / "WEG.lijst").read_text().split()
+        man = indeling.manifest(MANIFEST)
+        log.regel(f"  CODE {len(code)}  DATA {len(data)}  WEG {len(weg)}  ({(uit / 'INDELING.txt').read_text().strip()})")
+        log.eis("alle 73 manifestbestanden in CODE met de manifest-sha", all(code.get(r) == s for r, s in man.items()) and len(man) == 73)
+        log.eis("werkplek_server.py in CODE = manifest-sha e49a313d…", code.get("trends-v2b/werkplek_server.py", "").startswith("e49a313d"))
+        for k in ("trends-v2b/werkplek-stand.json", "trends-v2b/werkplek-keten.json", "trends-v2b/werkplek-taken.jsonl"):
+            log.eis(f"staat in DATA: {k}", k in data)
+        log.eis("uitingen/ in DATA (alle bestanden)", any(r.startswith("trends-v2b/uitingen/") for r in data)
+                and not any(r.startswith("trends-v2b/uitingen/") for r in code))
+        log.eis("sessies NIET: .werkplek-sessies in WEG, niet in code of data", "trends-v2b/.werkplek-sessies" in weg
+                and not (uit / "data" / "trends-v2b" / ".werkplek-sessies").exists())
+        log.eis("makeruitvoer <maker>/uit alleen in DATA", any(r.startswith("social-linkedin/uit/") for r in data)
+                and not any(not r.startswith("trends-v2b/") for r in code))
+        log.eis("geen enkel bestand in CODE én DATA", not set(code) & set(data))
+        log.eis("geen code-extensie in DATA buiten staat- en makermappen",
+                not [r for r in data if indeling.soort(r, man) != "DATA"])
+        rc, out = draai(log, [sys.executable, "-I", PAKKET / "indeling.py", "controleer", "--code", uit / "code", "--data", uit / "data",
+                              "--lijsten", uit, "--manifest", MANIFEST])
+        log.eis("controleer: GROEN (sha's tegen manifest en lijsten)", rc == 0 and "CONTROLE GROEN" in out and "73/73" in out)
+        # negatieven, elk op een eigen kopie (kloon) van code/ en data/
+        def negatief(naam, ingreep, verwacht):
+            k = tmp / f"neg-{len(log.regels)}"
+            subprocess.run(["cp", "-c", "-R", str(uit), str(k)], check=True)
+            ingreep(k)
+            rc, out = draai(log, [sys.executable, "-I", PAKKET / "indeling.py", "controleer", "--code", k / "code", "--data", k / "data",
+                                  "--lijsten", k, "--manifest", MANIFEST], toon=False)
+            log.eis(f"negatief: {naam} -> ROOD ({verwacht})", rc == 1 and verwacht in out,
+                    next((r for r in out.splitlines() if r.startswith("ROOD")), ""))
+        negatief("bit-flip in de server (codelaag)",
+                 lambda k: (k / "code/trends-v2b/werkplek_server.py").write_bytes((k / "code/trends-v2b/werkplek_server.py").read_bytes() + b"#"),
+                 "wijkt af van manifest")
+        negatief("code in de datamap", lambda k: (k / "data/trends-v2b/werkplek_extra.py").write_text("x = 1\n"), "code in de datamap")
+        negatief("manifestbestand in de datamap", lambda k: shutil.copy2(k / "code/trends-v2b/archief.html", k / "data/trends-v2b/archief.html"),
+                 "code in de datamap")
+        negatief("kernbestand weg uit data", lambda k: (k / "data/trends-v2b/werkplek-stand.json").unlink(), "kernbestand ontbreekt")
+        negatief("bestand te veel in code", lambda k: (k / "code/trends-v2b/notitie.json").write_text("{}"), "bestand te veel")
+        negatief("databestand gewijzigd", lambda k: (k / "data/trends-v2b/werkplek-keten.json").write_text("{}"), "wijkt af van DATA.sha256")
+        rc, out = splits(log, rij, uit)
+        log.eis("negatief: splits naar een niet-lege map -> ROOD", rc == 1 and "niet leeg" in out)
+        nep = tmp / "nepmanifest.sha256"
+        nep.write_text(MANIFEST.read_text() + "\n")
+        rc, out = draai(log, [sys.executable, "-I", PAKKET / "indeling.py", "splits", "--bron", rij, "--manifest", nep, "--uit", tmp / "x"])
+        log.eis("negatief: manifest met andere sha8 -> ROOD", rc == 1 and "verwacht 498ed08d" in out)
+        rc, out = draai(log, [sys.executable, "-I", PAKKET / "indeling.py", "controleer", "--code", uit / "code", "--data", uit / "data",
+                              "--lijsten", uit, "--manifest", MANIFEST, "--data-bestaand"])
+        log.eis("controleer --data-bestaand (draaiende staat): GROEN", rc == 0)
     finally:
-        leeg_weg(t)
+        leeg_weg(tmp)
 
 
-def proef_migratie(log):
-    t = tmpmap("migratie")
-    s = None
+def proef_start(log):
+    tmp = tmpmap("start")
     try:
-        bron, uitmap = t / "mac" / "rij-artikelen", t / "overdracht"
-        maak_fixture(bron)
-        uitmap.mkdir()
-        alleen_lezen(bron)
-        voor = boom_sha(bron)
-        log.regel(f"fixture: eigen ({bron}); bron alleen-lezen gezet (chmod a-w) zodat elke schrijfpoging zou falen")
-        poort = vrije_poort()
-        mig = ["/bin/bash", str(PAKKET / "migratie-longread-nl.sh")]
-        rc, uit = draai(log, mig + ["bron", str(bron), str(uitmap), "--naam", "proef", "--poort", str(poort)])
-        log.eis("bron --droog (standaard) exit 0, niets in de uitmap", rc == 0 and "DROOG KLAAR" in uit and not any(uitmap.iterdir()))
-        log.eis("droog: kernbestanden en verwijzingen gemeld", "kern werkplek-keten.json: aanwezig" in uit and "kern .werkplek-sessies: aanwezig" in uit)
-        rc, uit = draai(log, mig + ["bron", str(bron), str(uitmap), "--naam", "proef", "--poort", str(poort), "--echt"])
-        log.eis("bron --echt exit 0 (BRON KLAAR)", rc == 0 and "BRON KLAAR" in uit)
-        log.eis("sha-lijst vóór = ná (GELIJK)", "GELIJK" in uit)
-        log.eis("ONTBREEKT explainer/uit en ook social-linkedin/... gemeld, geen fout", "ONTBREEKT explainer/uit" in uit)
-        log.eis("verwijzingen: 5 uniek, 1 niet in de lijst (a2-fotos/bestaat-niet.jpg, al zo in de bron)",
-                "verwijzingen: 5 uniek uit 4 bestanden; in de lijst 4, niet in de lijst 1" in uit and "a2-fotos/bestaat-niet.jpg" in uit)
-        na = boom_sha(bron)
-        log.eis(f"bron onaangeroerd: eigen sha-telling vóór = na ({len(voor)} paden)", voor == na)
-        lijst = (uitmap / "proef.voor.lijst").read_text().splitlines()
-        eigen = {k: v.split()[0] for k, v in voor.items() if not v.startswith(("map", "link:")) and (k.startswith("trends-v2b/") or "/uit/" in k)}
-        uit_lijst = {r.split(" ", 4)[4]: r.split()[1] for r in lijst if r.startswith("F ")}
-        log.eis(f"lijst = eigen telling van trends-v2b + <maker>/uit ({len(eigen)} bestanden)", eigen == uit_lijst)
-        log.eis("symlink apart vastgelegd", "L trends-v2b/werkplek-media/laatste.png -> schets/a.png" in lijst)
-        log.eis("lege map en bestand met spatie in de lijst", "D trends-v2b/leeg 555" in lijst and any(r.endswith("a2-fotos/foto 1.jpg") for r in lijst))
-        log.eis("werkmap van een maker buiten <maker>/uit niet meegenomen", not any("werkmap-niet-mee" in r for r in lijst))
-        log.eis("archief alleen voor de eigenaar leesbaar (sessies)", stat.S_IMODE((uitmap / "proef.tar").stat().st_mode) == 0o600)
-        doel = t / "ax42" / "rij-artikelen"
-        rc, uit = draai(log, mig + ["doel", str(uitmap / "proef"), str(doel)])
-        log.eis("doel --droog exit 0, niets uitgepakt", rc == 0 and "DROOG KLAAR" in uit and not doel.exists())
-        rc, uit = draai(log, mig + ["doel", str(uitmap / "proef"), str(doel), "--echt"])
-        log.eis("doel --echt exit 0 (DOEL KLAAR)", rc == 0 and "DOEL KLAAR" in uit)
-        d = boom_sha(doel)
-        verwacht = {k: v for k, v in voor.items() if k.startswith("trends-v2b") or "/uit" in k}
-        verwacht = {k: v for k, v in verwacht.items() if k not in ("video", "ebook")}
-        d = {k: v for k, v in d.items() if k not in ("video", "ebook")}
-        log.eis(f"eigen telling: doel = bron (sha, modus, symlink) voor {len(verwacht)} paden", d == verwacht,
-                f"verschil: {sorted(set(d.items()) ^ set(verwacht.items()))[:4]}")
-        log.eis(".werkplek-sessies houdt de modus van de bron (400 na chmod a-w; 600 in de echte data)",
-                stat.S_IMODE((doel / "trends-v2b" / ".werkplek-sessies").stat().st_mode) == 0o400)
-        # negatief
-        rc, uit = draai(log, mig + ["doel", str(uitmap / "proef"), str(doel), "--echt"])
-        log.eis("negatief: doel bestaat en is niet leeg -> exit 1 (nooit over bestaande data)", rc == 1 and "niet leeg" in uit)
-        kapot = t / "kapot"
-        kapot.mkdir()
-        for e in ("tar", "tar.sha256", "na.lijst", "verwijzingen", "delen"):
-            shutil.copy2(uitmap / f"proef.{e}", kapot / f"proef.{e}")
-        os.chmod(kapot / "proef.tar", 0o600)
-        b = bytearray((kapot / "proef.tar").read_bytes()); b[2000] ^= 1; (kapot / "proef.tar").write_bytes(bytes(b))
-        rc, uit = draai(log, mig + ["doel", str(kapot / "proef"), str(t / "doel2"), "--echt"])
-        log.eis("negatief: één bit anders in het archief -> stap 2 ROOD, niets uitgepakt", rc == 1 and "AFGEBROKEN bij stap 2" in uit
-                and not (t / "doel2").exists())
-        f = doel / "trends-v2b" / "werkplek-keten.json"
-        os.chmod(f, 0o644)  # het doel kreeg de alleen-lezen-modi van de bron mee
-        f.write_text(f.read_text() + " ")
-        rc, uit = draai(log, [sys.executable, "-I", str(PAKKET / "migratie_hulp.py"), "lijst", str(doel), str(t / "gewijzigd.lijst"),
-                              "--delen", "trends-v2b", "video/uit", "ebook/uit", "social-linkedin/uit", "infographic/uit",
-                              "keynote-dias/uit", "explainer/uit"], toon=False)
-        rc, uit = draai(log, mig + ["vergelijk", str(uitmap / "proef.na.lijst"), str(t / "gewijzigd.lijst")])
-        log.eis("negatief: één byte erbij in het doel -> vergelijk exit 1 VERSCHIL met het pad", rc == 1 and "VERSCHIL" in uit
-                and "trends-v2b/werkplek-keten.json" in uit)
-        boos = t / "boos.tar"
-        with tarfile.open(boos, "w") as tar:
-            ti = tarfile.TarInfo("../buiten.txt"); ti.size = 3
-            tar.addfile(ti, io.BytesIO(b"abc"))
-        rc, uit = draai(log, [sys.executable, "-I", str(PAKKET / "migratie_hulp.py"), "uitpak", str(boos), str(t / "doel3")])
-        log.eis("negatief: archief met '../' -> uitpak exit 1, niets buiten de doelmap", rc == 1 and "onveilig pad" in uit
-                and not (t / "buiten.txt").exists())
-        s = socket.socket()
-        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        s.bind(("127.0.0.1", 0)); s.listen(1)
-        bezet = s.getsockname()[1]
-        rc, uit = draai(log, mig + ["bron", str(bron), str(uitmap), "--naam", "proef2", "--poort", str(bezet), "--echt"])
-        log.eis(f"negatief: er luistert iets op de schrijverpoort ({bezet}, eigen socket in deze proef) -> stap 1 ROOD",
-                rc == 1 and "AFGEBROKEN bij stap 1" in uit and not (uitmap / "proef2.tar").exists())
+        uit, samen, cred = bouw_overlay(log, tmp)
+        server = samen / "trends-v2b" / "werkplek_server.py"
+        log.eis("server in de nagebootste overlay = manifest-sha (ongewijzigd)",
+                indeling.sha(server) == indeling.manifest(MANIFEST)["trends-v2b/werkplek_server.py"])
+        starter = [MAC_PY, PAKKET / "werkplek_ax42_start.py", server, "--controleer"]
+        rc, out = draai(log, starter, env=schone_env(tmp, cred))
+        log.eis("--controleer met credential: exit 0, 'gemini-credential: aanwezig', configuratie in orde, origin",
+                rc == 0 and "gemini-credential: aanwezig" in out and "configuratie in orde" in out and "https://werkplek.voorbeeld.nl" in out)
+        log.eis("de sleutel staat niet in de uitvoer", NEPSLEUTEL not in out)
+        rc, out = draai(log, starter, env=schone_env(tmp, None))
+        log.eis("zonder CREDENTIALS_DIRECTORY (Mac): exit 0, 'gemini-credential: geen'", rc == 0 and "gemini-credential: geen" in out)
+        for naam, inhoud in (("leeg", ""), ("met witruimte", "a b"), ("ontbreekt", None)):
+            c = tmp / f"cred-{naam.replace(' ', '-')}"
+            c.mkdir()
+            if inhoud is not None:
+                (c / "gemini").write_text(inhoud)
+            rc, out = draai(log, starter, env=schone_env(tmp, c))
+            log.eis(f"credential {naam}: exit 78 (CONFIGFOUT, geen herstart)", rc == 78 and "CONFIGFOUT" in out)
+        proef = ("import importlib.util as u, pathlib, os\n"
+                 f"s=u.spec_from_file_location('st', {str(PAKKET / 'werkplek_ax42_start.py')!r}); m=u.module_from_spec(s); s.loader.exec_module(m)\n"
+                 f"k=m.lees_credential(); ok=m.installeer_sleutel(pathlib.Path({str(server)!r}), k)\n"
+                 "from productie.fabriek import beeld\n"
+                 "print('installeer', ok, 'beeld.sleutel()==credential', beeld.sleutel()==k, 'env leeg', 'GEMINI_API_KEY' not in os.environ)")
+        rc, out = draai(log, [MAC_PY, "-c", proef], env=schone_env(tmp, cred))
+        log.eis("beeld.sleutel() geeft de credential; niet in de omgeving",
+                rc == 0 and "installeer True beeld.sleutel()==credential True env leeg True" in out)
+        kapot = tmp / "kapot-conf"
+        subprocess.run(["cp", "-c", "-R", str(samen / "trends-v2b"), str(kapot)], check=True)
+        (kapot / "werkplek-code.conf").write_text("CODE=/bestaat/niet\n")
+        rc, out = draai(log, [MAC_PY, PAKKET / "werkplek_ax42_start.py", kapot / "werkplek_server.py", "--controleer"], env=schone_env(tmp, cred))
+        log.eis("conf met fout CODE-pad: exit 78 van de server zelf", rc == 78 and "CONFIGFOUT" in out)
     finally:
-        if s:
-            s.close()
-        leeg_weg(t)
+        leeg_weg(tmp)
 
 
-def proef_credential(log):
-    if not (MAC_PY.exists() and (MAC_CODE / "productie" / "fabriek").is_dir()):
-        log.eis(f"Mac-venv {MAC_PY} en codemap {MAC_CODE} aanwezig (nodig voor de imports)", False)
-        return
-    t = tmpmap("credential")
+def http_json(url, data=None, kop=None):
+    req = urllib.request.Request(url, data=None if data is None else json.dumps(data).encode(), headers=kop or {},
+                                 method="GET" if data is None else "POST")
     try:
-        srv = t / "trends-v2b"
-        srv.mkdir()
-        live = Path("/Users/richardvanhooijdonk/toezicht-gereedschap/rij-artikelen/trends-v2b")
-        for m in sorted(live.glob("*.py")):  # de lokale modules die de server importeert (social_verwijzingen, vormpoort, ...); alleen gelezen
-            if m.name != "werkplek_server.py":
-                shutil.copy2(m, srv / m.name)
-        shutil.copy2(PAKKET / "server" / "werkplek_server.py", srv / "werkplek_server.py")
-        (srv / "werkplek-code.conf").write_text(f"CODE={MAC_CODE}\nORIGIN=https://werkplek.voorbeeld.nl\n")
-        thuis = t / "thuis"
-        thuis.mkdir()
-        cred = t / "credentials"
-        cred.mkdir()
-        (cred / "gemini").write_text(NEPSLEUTEL + "\n")
-        log.regel(f"fixture: eigen ({t}); server uit het pakket + kopie van de {len(list(srv.glob('*.py'))) - 1} lokale .py-modules uit {live}; nep-HOME zonder ~/.config/stack-secrets/.env en ~/coa/.secrets; nepsleutel, geen echte; "
-                  f"geen netwerk- of Gemini-aanroep; -B: geen __pycache__ in {MAC_CODE}")
-        basis = {"HOME": str(thuis), "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"}
-        alles = []
-        rc, uit = draai(log, [str(MAC_PY), "-B", str(srv / "werkplek_server.py"), "--controleer"], env={**basis, "CREDENTIALS_DIRECTORY": str(cred)})
-        alles.append(uit)
-        log.eis("--controleer met credential: exit 0, 'gemini-credential: aanwezig', origin gelezen",
-                rc == 0 and "gemini-credential: aanwezig" in uit and "extra origin: https://werkplek.voorbeeld.nl" in uit)
-        driver = ("import os, runpy, sys\n"
-                  "sys.path.insert(0, os.path.dirname(sys.argv[1]))  # zoals bij 'python werkplek_server.py': de servermap vooraan\n"
-                  "g = runpy.run_path(sys.argv[1], run_name='werkplek_proef')\n"
-                  "k = g['beeld'].sleutel()\n"
-                  "bestand = open(os.path.join(os.environ['CREDENTIALS_DIRECTORY'], 'gemini')).read().strip()\n"
-                  "print('sleutel uit beeld.sleutel() gelijk aan het credentialbestand:', k == bestand)\n"
-                  "print('GEMINI_API_KEY in de procesomgeving:', 'GEMINI_API_KEY' in os.environ)\n"
-                  "print('sleutelwaarde in een omgevingswaarde:', any(k in v for v in os.environ.values()))\n"
-                  "try:\n    g['beeld'].sleutel('ANDERE_SLEUTEL')\n    print('andere sleutel: gevonden')\n"
-                  "except SystemExit as e:\n    print('andere sleutel valt terug op de oude route:', str(e).split(' (')[0])\n")
-        (t / "driver.py").write_text(driver)
-        rc, uit = draai(log, [str(MAC_PY), "-B", str(t / "driver.py"), str(srv / "werkplek_server.py")], env={**basis, "CREDENTIALS_DIRECTORY": str(cred)})
-        alles.append(uit)
-        log.eis("beeld.sleutel() geeft de credentialwaarde (zonder omgevingsvariabele en zonder sleutelbestand onder HOME)",
-                rc == 0 and "gelijk aan het credentialbestand: True" in uit)
-        log.eis("geen GEMINI_API_KEY en geen sleutelwaarde in de procesomgeving",
-                "GEMINI_API_KEY in de procesomgeving: False" in uit and "sleutelwaarde in een omgevingswaarde: False" in uit)
-        log.eis("andere sleutelnamen ongewijzigd via de oude route", "andere sleutel valt terug op de oude route: ANDERE_SLEUTEL niet gevonden" in uit)
-        rc, uit = draai(log, [str(MAC_PY), "-B", str(srv / "werkplek_server.py"), "--controleer"], env=basis)
-        alles.append(uit)
-        log.eis("zonder CREDENTIALS_DIRECTORY (Mac/handmatig): exit 0, 'gemini-credential: geen' (oude route ongewijzigd)",
-                rc == 0 and "gemini-credential: geen" in uit)
-        leeg = t / "leeg-cred"
-        leeg.mkdir()
-        rc, uit = draai(log, [str(MAC_PY), "-B", str(srv / "werkplek_server.py"), "--controleer"], env={**basis, "CREDENTIALS_DIRECTORY": str(leeg)})
-        alles.append(uit)
-        log.eis("negatief: CREDENTIALS_DIRECTORY zonder gemini -> exit 78 CONFIGFOUT, geen traceback",
-                rc == 78 and "CONFIGFOUT credential 'gemini' niet leesbaar" in uit and "Traceback" not in uit)
-        (leeg / "gemini").write_text("\n")
-        rc, uit = draai(log, [str(MAC_PY), "-B", str(srv / "werkplek_server.py"), "--controleer"], env={**basis, "CREDENTIALS_DIRECTORY": str(leeg)})
-        alles.append(uit)
-        log.eis("negatief: lege gemini -> exit 78 CONFIGFOUT", rc == 78 and "is leeg of bevat witruimte" in uit)
-        log.eis("de sleutelwaarde staat in geen enkele uitvoer van deze proef", not any(NEPSLEUTEL in u for u in alles))
-        log.eis(f"geen __pycache__ geschreven in {MAC_CODE}/productie/fabriek door deze proef",
-                not any(p.stat().st_mtime > time.time() - 600 for p in (MAC_CODE / "productie" / "fabriek").glob("__pycache__/*")))
-    finally:
-        leeg_weg(t)
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
 
 
-def proef_terugval(log):
-    t = tmpmap("terugval")
-    s = None
+def proef_rookproef_http(log):
+    tmp = tmpmap("rookproef-http")
     try:
-        tv = ["/bin/bash", str(PAKKET / "terugval-ax42-8812.sh")]
-        rc, uit = draai(log, tv + ["ax42", str(t / "overdracht")])
-        log.eis("ax42 --droog exit 0: drie stappen getoond, niets gestopt", rc == 0 and uit.count("STAP ") == 3 and "DROOG KLAAR" in uit
-                and "systemctl disable --now werkplek-8812" in uit and "--delen trends-v2b --echt" in uit
-                and "bron /srv/studio/code/werkplek " in uit and "pgrep -f /srv/studio/code/werkplek/trends-v2b/werkplek_server.py" in uit
-                and "/srv/werkplek-8812" not in uit)
-        rc, uit = draai(log, tv + ["ax42", str(t / "overdracht"), "--echt"])
-        log.eis("negatief: ax42 --echt op de Mac (geen root/systemd) -> exit 1, niets gedaan", rc == 1 and "AFGEBROKEN bij stap 0" in uit)
-        ax42, mac, over = t / "ax42" / "rij-artikelen", t / "mac" / "rij-artikelen", t / "overdracht"
-        maak_fixture(ax42, ax42=True)
-        maak_fixture(mac)
-        over.mkdir()
-        log.regel(f"fixture: eigen ({t}); 'ax42' = datamap na een AX42-periode (T2 erbij, AX42-server/-conf + .voor-ax42), 'mac' = oude Mac-stand")
-        poort = vrije_poort()
-        rc, uit = draai(log, ["/bin/bash", str(PAKKET / "migratie-longread-nl.sh"), "bron", str(ax42), str(over), "--naam", "terug",
-                              "--delen", "trends-v2b", "--poort", str(poort), "--echt"])
-        log.eis("AX42-data ingepakt (zoals stap 3 van deel ax42 doet) exit 0", rc == 0 and "GELIJK" in uit)
-        omg = {**os.environ, "TERUGVAL_MAC_WORTEL": str(mac), "TERUGVAL_MAC_POORT": str(poort)}
-        mac_voor = boom_sha(mac)
-        rc, uit = draai(log, tv + ["mac", str(over / "terug")], env=omg)
-        log.eis("mac --droog exit 0, Mac-stand onaangeroerd", rc == 0 and "DROOG KLAAR" in uit and boom_sha(mac) == mac_voor)
-        s = socket.socket()
-        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        s.bind(("127.0.0.1", 0)); s.listen(1)
-        rc, uit = draai(log, tv + ["mac", str(over / "terug"), "--echt"], env={**omg, "TERUGVAL_MAC_POORT": str(s.getsockname()[1])})
-        s.close(); s = None
-        log.eis("negatief: er luistert iets op de Mac-poort -> stap 1 ROOD, Mac-stand onaangeroerd",
-                rc == 1 and "AFGEBROKEN bij stap 1" in uit and boom_sha(mac) == mac_voor)
-        ax_voor = boom_sha(ax42 / "trends-v2b")
-        rc, uit = draai(log, tv + ["mac", str(over / "terug"), "--echt"], env=omg)
-        log.eis("mac --echt exit 0 (TERUGVAL MAC KLAAR)", rc == 0 and "TERUGVAL MAC KLAAR" in uit)
-        nu = boom_sha(mac / "trends-v2b")
-        verwacht = dict(ax_voor)
-        for f in ("werkplek_server.py", "werkplek-code.conf"):
-            verwacht[f] = ax_voor[f + ".voor-ax42"]
-        log.eis("Mac-trends-v2b = AX42-data, met alleen server en conf terug naar de Mac-versie", nu == verwacht,
-                f"verschil: {sorted(set(nu.items()) ^ set(verwacht.items()))[:4]}")
-        log.eis("AX42-delta aanwezig (T2-op-de-ax42 in werkplek-taken.jsonl)", "T2-op-de-ax42" in (mac / "trends-v2b" / "werkplek-taken.jsonl").read_text())
-        oud = [p for p in mac.iterdir() if p.name.startswith("trends-v2b.voor-terugval-")]
-        log.eis("vorige Mac-stand bewaard als trends-v2b.voor-terugval-<tijd>, ongewijzigd",
-                len(oud) == 1 and boom_sha(oud[0]) == {k[len("trends-v2b/"):]: v for k, v in mac_voor.items() if k.startswith("trends-v2b/")})
-        log.eis("startregels voor Richard afgedrukt (launchctl bootstrap + controle-8812.zsh launchd)",
-                "launchctl bootstrap gui/$(id -u)" in uit and "controle-8812.zsh launchd" in uit)
+        uit, samen, cred = bouw_overlay(log, tmp)
+        voor = {r: indeling.sha(p) for r, p in indeling.inhoud(samen).items() if p.is_file()}
+        with Proefserver(log, tmp, samen, cred) as srv:
+            basis = f"http://127.0.0.1:{srv.poort}"
+            log.eis(f"proefserver luistert op 127.0.0.1:{srv.poort} (niet 8812)", srv.proces.poll() is None and srv.poort != 8812)
+            rc, out = draai(log, [sys.executable, "-I", PAKKET / "rookproef-8812.py", "--poort", srv.poort])
+            log.eis("rookproef HTTP: 9/9 pagina's 200", rc == 0 and "ROOKPROEF HTTP: 9/9 pagina's 200" in out)
+            # schrijven: stand (os.replace) en een nieuw artikel (artikelen/<slug>); moet in de datalaag landen
+            code, s = http_json(basis + "/sessie")
+            kop = {"Origin": basis, "Content-Type": "application/json", "X-Werkplek-Sessie": s.get("sessie", "")}
+            stand = json.loads((samen / "trends-v2b" / "werkplek-stand.json").read_text())
+            rev = int(stand.pop("_rev", 0) or 0)
+            code, antw = http_json(basis + "/stand", {"stand": stand, "rev": rev}, kop)
+            log.eis("POST /stand (eigen origin, sessie): 200", code == 200, f"{code} {str(antw)[:150]}")
+            code, antw = http_json(basis + "/artikel/maak", {"slug": "proef-ax42", "titel": "Proef AX42", "outline": "Alinea een.\n\nAlinea twee."}, kop)
+            log.eis("POST /artikel/maak: 200 (artikelen/proef-ax42)", code == 200, f"{code} {str(antw)[:150]}")
+            code, _ = http_json(basis + "/stand", {"stand": stand, "rev": rev}, {**kop, "Origin": "https://evil.example"})
+            log.eis("POST met vreemde Origin: 403", code == 403)
+            rc, out = draai(log, [sys.executable, "-I", PAKKET / "rookproef-8812.py", "--poort", srv.poort,
+                                  "--pagina", "/module-werkplek.html?artikel=proef-ax42"], toon=True)
+            log.eis("pagina van het nieuwe artikel: 200", rc == 0)
+            code, lijst = http_json(basis + "/artikelen")
+            log.eis("GET /artikelen noemt proef-ax42", code == 200 and "proef-ax42" in json.dumps(lijst), f"{code} {str(lijst)[:150]}")
+        man = indeling.manifest(MANIFEST)
+        na = {r: indeling.sha(p) for r, p in indeling.inhoud(samen).items() if p.is_file()}
+        veranderd = sorted(r for r in set(voor) | set(na) if voor.get(r) != na.get(r))
+        for r in veranderd:
+            log.regel(f"  geschreven: {indeling.soort(r, man):4} {'nieuw' if r not in voor else 'weg' if r not in na else 'anders'} {r}")
+        log.eis("padproef: de server schreef iets (stand, artikel)", "trends-v2b/werkplek-stand.json" in veranderd
+                and any(r.startswith("trends-v2b/artikelen/proef-ax42/") for r in veranderd))
+        log.eis("padproef: alles wat de server schreef is DATA of WEG (nooit CODE)",
+                not [r for r in veranderd if indeling.soort(r, man) == "CODE"],
+                ", ".join(r for r in veranderd if indeling.soort(r, man) == "CODE"))
+        log.eis("padproef: geen codebestand gewijzigd (sha = CODE.sha256)",
+                all(na.get(r) == s for r, s in indeling.lees_lijst(uit / "CODE.sha256").items() if r != "trends-v2b/werkplek-code.conf"))
     finally:
-        if s:
-            s.close()
-        leeg_weg(t)
+        leeg_weg(tmp)
 
 
-PROEFLIJST = {"syntaxis": proef_syntaxis, "droog": proef_droog, "unit": proef_unit, "migratie": proef_migratie,
-              "credential": proef_credential, "terugval": proef_terugval}
+def proef_rookproef_browser(log):
+    tmp = tmpmap("rookproef-browser")
+    try:
+        uit, samen, cred = bouw_overlay(log, tmp)
+        with Proefserver(log, tmp, samen, cred) as srv:
+            rc, out = draai(log, [sys.executable, "-I", PAKKET / "rookproef-8812.py", "--poort", srv.poort, "--chrome-proef", samen / "trends-v2b"],
+                            timeout=240)
+            log.eis("rookproef browser: 9/9 pagina's 200 en 0 scriptfouten",
+                    rc == 0 and "ROOKPROEF HTTP: 9/9" in out and "ROOKPROEF BROWSER: 9/9 pagina's met 0 scriptfouten" in out)
+        log.eis("geen __pycache__ in de codelaag door de rookproef",
+                not [r for r in indeling.inhoud(samen) if "__pycache__" in r and r.startswith("trends-v2b/gedeeld/")])
+    finally:
+        leeg_weg(tmp)
+
+
+def proef_terugzet(log):
+    rc, out = draai(log, ["/bin/bash", PAKKET / "terugzet-ax42-8812.sh"])
+    log.eis("terugzet droog: exit 0, 4 stappen, geen ECHT>", rc == 0 and all(f"STAP {n} " in out for n in range(1, 5)) and "ECHT>" not in out)
+    log.eis("terugzet droog: stopt dienst én mount, units opzij, DATA-TERUG.sha256",
+            "disable --now werkplek-8812" in out and "disable --now srv-studio-code-werkplek.mount" in out
+            and "opzij-" in out and "DATA-TERUG.sha256" in out)
+    log.eis("terugzet wist niets (geen rm in het script)", " rm " not in (PAKKET / "terugzet-ax42-8812.sh").read_text())
+    rc, _ = draai(log, ["/bin/bash", PAKKET / "terugzet-ax42-8812.sh", "--onzin"], toon=False)
+    log.eis("terugzet: onbekende optie -> exit 2", rc == 2)
+    rc, out = draai(log, ["/bin/bash", PAKKET / "terugzet-ax42-8812.sh", "--echt"], toon=False)
+    log.eis("terugzet --echt zonder systemd -> ROOD bij stap 0", rc == 1 and "AFGEBROKEN bij stap 0 (echt)" in out)
+    # Mac-kant: teruggekomen data in een kloon van de live boom zetten
+    tmp = tmpmap("terugzet")
+    try:
+        rij = kloon_rij(tmp / "rij")
+        uit = tmp / "uit"
+        rc, _ = splits(log, rij, uit)
+        log.eis("splits op de kloon: GROEN", rc == 0)
+        code_voor = {r: indeling.sha(rij / r) for r in indeling.lees_lijst(uit / "CODE.sha256")}
+        ax42 = tmp / "ax42-data"  # zo zag /srv/studio/data/werkplek/boven eruit na een tijd draaien
+        subprocess.run(["cp", "-c", "-R", str(uit / "data"), str(ax42)], check=True)
+        stand = json.loads((ax42 / "trends-v2b/werkplek-stand.json").read_text())
+        stand["_rev"] = int(stand.get("_rev") or 0) + 1
+        (ax42 / "trends-v2b/werkplek-stand.json").write_text(json.dumps(stand, ensure_ascii=False))
+        (ax42 / "trends-v2b/artikelen/proef-ax42").mkdir(parents=True)
+        (ax42 / "trends-v2b/artikelen/proef-ax42/werkplek-stand.json").write_text("{}")
+        weg = sorted((ax42 / "trends-v2b/uitingen").iterdir())[0]
+        weg_rel = weg.relative_to(ax42).as_posix()
+        weg.unlink()
+        rc, _ = draai(log, [sys.executable, "-I", PAKKET / "indeling.py", "lijst", "--map", ax42, "--uit", tmp / "DATA-TERUG.sha256"])
+        log.eis("lijst DATA-TERUG.sha256 gemaakt", rc == 0)
+        args = [sys.executable, "-I", PAKKET / "indeling.py", "terug", "--rij", rij, "--data", ax42, "--lijst", tmp / "DATA-TERUG.sha256",
+                "--manifest", MANIFEST]
+        stand_voor = indeling.sha(rij / "trends-v2b/werkplek-stand.json")
+        rc, out = draai(log, args)
+        log.eis("terug droog: exit 0, Mac ongewijzigd", rc == 0 and indeling.sha(rij / "trends-v2b/werkplek-stand.json") == stand_voor)
+        rc, out = draai(log, [*args, "--echt"])
+        log.eis("terug --echt: TERUG KLAAR", rc == 0 and "TERUG KLAAR" in out)
+        log.eis("Mac-stand = AX42-stand", indeling.sha(rij / "trends-v2b/werkplek-stand.json") == indeling.sha(ax42 / "trends-v2b/werkplek-stand.json"))
+        log.eis("nieuw artikel van de AX42 staat op de Mac", (rij / "trends-v2b/artikelen/proef-ax42/werkplek-stand.json").is_file())
+        opzij = next(rij.glob("opzij-terugval-*"), None)
+        log.eis("op de AX42 verwijderde uiting: op de Mac opzij gezet, niet gewist",
+                not (rij / weg_rel).exists() and opzij is not None and (opzij / weg_rel).is_file())
+        log.eis("oude Mac-stand opzij bewaard", opzij is not None and indeling.sha(opzij / "trends-v2b/werkplek-stand.json") == stand_voor)
+        log.eis("code op de Mac onaangeroerd (CODE.sha256)", all(indeling.sha(rij / r) == s for r, s in code_voor.items()))
+        slecht = tmp / "slecht.sha256"
+        slecht.write_text((tmp / "DATA-TERUG.sha256").read_text() + f"{'0' * 64}  trends-v2b/werkplek_server.py\n")
+        rc, out = draai(log, [sys.executable, "-I", PAKKET / "indeling.py", "terug", "--rij", rij, "--data", ax42, "--lijst", slecht,
+                              "--manifest", MANIFEST], toon=False)
+        log.eis("negatief: teruggekomen lijst met code -> ROOD", rc == 1 and "(CODE)" in out)
+        (ax42 / "trends-v2b/werkplek-keten.json").write_text("{}")
+        rc, out = draai(log, args, toon=False)
+        log.eis("negatief: teruggekomen data wijkt af van de lijst -> ROOD", rc == 1 and "wijkt af" in out)
+    finally:
+        leeg_weg(tmp)
+
+
+PROEFLIJST = {"syntaxis": proef_syntaxis, "unit": proef_unit, "droog": proef_droog, "indeling": proef_indeling, "start": proef_start,
+              "rookproef-http": proef_rookproef_http, "rookproef-browser": proef_rookproef_browser, "terugzet": proef_terugzet}
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--alle", action="store_true")
     ap.add_argument("--proef", action="append", choices=sorted(PROEFLIJST))
     a = ap.parse_args()
     namen = list(PROEFLIJST) if a.alle else (a.proef or [])
     if not namen:
-        ap.print_usage()
-        sys.exit(2)
+        ap.error("kies --alle of --proef <naam>")
     rood = 0
     for naam in namen:
         log = Log(naam)
         try:
             PROEFLIJST[naam](log)
-        except Exception as e:  # een onverwachte fout is rood, met de melding in het log
-            log.eis(f"proef liep door zonder onverwachte fout ({type(e).__name__}: {e})", False)
+        except Exception as e:  # noqa: BLE001  een onverwachte fout is ROOD, nooit stil
+            log.eis(f"onverwachte fout: {type(e).__name__}: {e}"[:300], False)
         code = log.sluit()
         print(f"PROEF {naam} {PROEVEN / (naam + '.log')} exit={code}")
         rood += code

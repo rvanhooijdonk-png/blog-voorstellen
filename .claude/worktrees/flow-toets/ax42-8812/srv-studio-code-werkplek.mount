@@ -1,0 +1,25 @@
+# srv-studio-code-werkplek.mount (ax42-8812-498ed08d): de werkplek als overlay, zodat de staat los van de code staat.
+# Geplaatst door installeer-ax42-8812.sh --echt in /etc/systemd/system/; niet met de hand bewerken. De naam volgt uit Where= (systemd-escape).
+#
+# Waarom: werkplek_server.py (stand 498ed08d, ongewijzigd) schrijft zijn staat uitsluitend naast zichzelf (HIER = map van het
+# serverbestand; werkplek_server.py:46, 110-114, 647, 1374, 1410, 1428-1429). Met deze overlay ziet de server één map
+# /srv/studio/code/werkplek/trends-v2b, maar:
+#   lowerdir 1  /srv/studio/code/werkplek-ax42/laag   alleen werkplek-code.conf voor de AX42 (CODE=, ORIGIN=, SEO_INBOX=); root, alleen-lezen
+#   lowerdir 2  /srv/studio/code/werkplek-498ed08d    de code: precies CODE.sha256 (waarin de 73 bestanden van MANIFEST 498ed08d); root
+#   upperdir    /srv/studio/data/werkplek/boven       de STAAT: alles wat de server schrijft komt hier (en alleen hier); studio
+#   workdir     /srv/studio/tmp/werkplek-overlay      werkmap van de kernel (zelfde bestandssysteem als upperdir; niet in B2)
+# B2 back-upt alleen /srv/studio/data: daarin staat geen code (indeling.py controleer toetst dat).
+# Code bijwerken: dienst stoppen, deze mount stoppen, de lowerdir vervangen, weer starten (nooit een lowerdir wijzigen terwijl hij gemount is).
+
+[Unit]
+Description=Werkplek 8812: overlay code (/srv/studio/code) + staat (/srv/studio/data)
+RequiresMountsFor=/srv/studio/code /srv/studio/data /srv/studio/tmp
+
+[Mount]
+What=overlay
+Where=/srv/studio/code/werkplek
+Type=overlay
+Options=lowerdir=/srv/studio/code/werkplek-ax42/laag:/srv/studio/code/werkplek-498ed08d,upperdir=/srv/studio/data/werkplek/boven,workdir=/srv/studio/tmp/werkplek-overlay,nosuid,nodev
+
+[Install]
+WantedBy=multi-user.target
