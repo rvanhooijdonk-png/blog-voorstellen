@@ -89,3 +89,32 @@ Punt 1 (alle Claude-kanaalsessies, TOEZICHT inbegrepen, met wekkers en berichten
 4. Rij: PAUZE-vlag eraf, eerst één taak als rookproef, dan de rest; INTEGRATIE-TOEGESTAAN blijft zoals hij was.
 5. SEO-rondes: hervatten.
 **Proef hervat (di 15-12, na de pauzeer-proef):** hervat alles en controleer dat binnen 1 uur één taak start en afrondt zonder dubbele starts, dat de keten-inname zonder gaten verder gaat, en dat rookproef-alle groen is.
+
+### Volgorde gecorrigeerd (Astra toets-p80-reisbesluit, 16:05)
+1. **zo 13-12 vóór 15:00 — pauzeer eerst:** rij, keten (8797/keten-nacht) en SEO-rondes volgens 'pauzeer-voor-vertrek'. Leg het aantal open runs, de inname-cursors en de sha's vast. **Daarna de Mac uit.**
+2. **zo 13-12 15:00 → ma 14-12 15:00 — C-24u, aaneengesloten met de Mac uit.**
+   - **Richards klikpad binnen het etmaal:** ma 14-12 tussen 10:00 en 12:00, met uitwijk naar 13:00-15:00.
+   - **Nieuw onderwerp via Access:** het volledige pad.
+   - **TOEZICHT:** uurmeldingen die Richard bereiken.
+   - **Alarm:** de bewaker slaat alarm bij een bewust gestopte studio én bij een gestopte tunnel.
+   - **Back-up:** de B2-back-up is vers.
+   - **Niets wacht op de Mac.**
+   - **Meten:** de tijd tot detectie en de tijd tot herstel worden vastgelegd. Is er een onderbreking, dan begint het etmaal opnieuw. Er is dus maar één herkansing: di 15 → wo 16-12.
+3. **di 15-12 — hervat-proef:** de Mac weer aan.
+   - Vergelijk de stand vóór en na het inhalen. Bewijs: geen ontbrekende en geen dubbele taak, en geen gaten of dubbelingen in de inname.
+   - Daarna opnieuw pauzeren.
+4. **vr 18-12 — definitieve pauze:**
+   - B2-controle;
+   - kernrookproef met de Mac uit;
+   - daarna pas de kern- en reis-GO.
+
+**Nog uit te werken in de procedures** (vóór wo 09-12):
+- **Pauzeren:** per starter de host en het blokkeermechanisme, en hoe de inname stopt vóór de cursor wordt vastgelegd.
+- **Hervatten:**
+  - welke stand leidend is als de Mac en B2 verschillen;
+  - hoe ontvangsten en open orders precies één keer verwerkt worden;
+  - hoe twee weken inname zonder gaten en zonder duplicaten wordt ingehaald;
+  - wanneer de schijfwacht ingrijpt.
+- **Bewaking:** onafhankelijk van de AX42, met een vastgelegde melding aan Richard.
+
+**Kans (Astra):** kern-GO vr 18-12 ~65-75%. Het klikpad, C-24u, de pauzeer-proef en de hervat-proef zitten elk op 20-50%, totdat toegang, accounts en de WP-route bewezen zijn.
