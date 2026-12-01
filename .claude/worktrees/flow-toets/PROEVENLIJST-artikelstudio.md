@@ -107,3 +107,55 @@ Regel (OB-0757, TOEZICHT 09:3x): er komt geen ontwerp v5. Elke P1/P2 uit de toet
 | G08 | Media zonder herkomst of rechten maken de taak rood | A2-4 | P |
 | G09 | wp-concept, topbeeld en live na een crash: de externe toestand wordt vastgesteld (postmeta/slug, thumbnail, status) en er komt geen tweede WP-actie | A3-1 | P |
 | G10 | Publiceren alleen na een tweede klik met code; terugdraaien via het bonnetje | F5.6 | P |
+
+## H. Aanval op de statusmachine (codex2, 10:2x) en open punten uit de delta's op v4 (Astra en codex1)
+| id | proef | bron | fase |
+|---|---|---|---|
+| H01 | Dubbelklik: de pagina blokkeert de knop vóór het versturen en hergebruikt één operatie-id per handeling. Twee snelle klikken geven één taak | codex2-1 | M |
+| H02 | Twee gelijktijdige verzoeken met hetzelfde operatie-id: een atomische reservering (lock + bestand per op-id, O_EXCL) geeft precies één taak en één uitvoerderstart | codex2-2 | M |
+| H03 | Een crash na de WAL-fsync en vóór de vervanging van keuzes.json: het herstel bouwt de exacte nieuwe inhoud terug (= A05, met de concrete codex2-volgorde) | codex2-3 | M |
+| H04 | Een gebeurtenis raakt artikel, keuzes en taak. Een crash na de eerste rename geeft na herstel álle drie of geen van drie (transactie via WAL-herspelen) | codex2-4 | M |
+| H05 | Een stroomuitval midden in een JSONL-regel vóór de fsync: een halve regel wordt herkend (afsluiter/checksum) en genegeerd, en volgende regels blijven leesbaar (= A04, de codex2-variant) | codex2-5 | M |
+| H06 | Tabblad A en B lezen rev n en schrijven tegelijk: een atomische vergelijk-en-vervang onder lock geeft precies één winnaar en voor de ander 409. Akkoord bindt aan de keuzes-rev; is die rev veranderd, dan 409 | codex2-6 | M |
+| H07 | Een uitvoerder zonder hartslag die extern nog loopt, wordt niet als gestopt behandeld. Er komt geen tweede betaalde start zonder bewezen stop (proceshandle/lease) | codex2-7 | X |
+| H08 | KLAAR wordt pas na fsync van alle resultaatbestanden en de map geschreven, en bevat de hashes van de resultaten. Een KLAAR met een ontbrekend of afwijkend resultaat geldt niet als klaar | codex2-8 | M |
+| H09 | WP: een crash na het aanmaken van het concept en vóór de meta, plus twee gelijktijdige herhalingen: hoogstens één concept (de slug-sleutel uniek in één wp-cli-aanroep, lock in de wrapper) | codex2-9, A4-1 | P |
+| H10 | Twee artikelen starten tegelijk een ronde bij 1 actief en 5 vandaag: een atomische reservering laat er precies één toe | codex2-10 | X |
+| H11 | Archiveren tijdens een lopende taak: het latere resultaat wordt bewaard, maar wijzigt de fase niet. Een verouderd resultaat (bronversie ≠ huidige) wordt niet toegepast | codex2-11, A4-1 | M |
+| H12 | Een 409 in tabblad B met onopgeslagen commentaar: de pagina herlaadt niet blind, maar toont "server vs jouw invoer" en verliest niets | codex2-12 | M |
+| H14 | wp-live na een crash: alleen bewezen met het operatie-id in de publicatiemeta, niet met post_status/post_modified | A4-1 | P |
+| H15 | Een back-up tijdens wijzigingen: kopieën in plaats van hardlinks (of een fs-snapshot), daarna consistent herstel. COMPLEET alleen na verificatie | A4-nieuw, C1v4-P1-03 | X |
+| H16 | De bewaker meldt een back-up ouder dan 1 u (RPO), niet pas na 2 u | C1v4-P2-07 | X |
+
+## TRIAGE (TOEZICHT(4) 10:2x): wat moet er in fase 1, wat later, wat is restrisico
+**Maatstaf voor A:** Richard alleen, op de Mac, met 1 of 2 tabbladen. Er mag geen dataverlies zijn, geen dubbele betaalde ronde, geen dubbel WP-concept, en er moet herstel na een crash zijn en idempotentie bij een dubbelklik. Daarnaast de kern van het zelf bedienen (OW-125951), zonder welke het board niet bruikbaar is. **claude1 bouwt alleen tegen A.**
+
+### A: MOET voor fase 1 (41)
+| groep | ids | aantal |
+|---|---|---|
+| opslag en herstel | A01-A10 | 10 |
+| taken | B01, B02, B03, B04 (nep-uitvoerder), B07 | 5 |
+| zelf bedienen | C01 (nieuw artikel), C02, C03 (geen lege akkoorden), C06 (commentaar gaat mee: anders gaat invoer verloren), C07, C08, C09 | 7 |
+| import en id's (dataverlies bij de overstap) | D01-D08 | 8 |
+| veiligheid | E01 (Origin/CSRF: elke website in Richards browser kan anders naar 127.0.0.1 posten), E05 (XSS uit onderzoeksinhoud) | 2 |
+| statusmachine | H01, H02, H03, H04, H05, H06, H08, H11, H12 | 9 |
+
+### B: Fase 2-4 (AX42, echte en meerdere uitvoerders, WordPress, back-up/RPO) (33)
+| ids | waarom later |
+|---|---|
+| B05, H10 | Plafond met reservering: kostenbewaking, pas zinvol met echte uitvoerders (fase 3/4) |
+| B06, H07 | Timeouts en het bewijs dat een uitvoerder gestopt is: alleen met echte uitvoerders |
+| C05 | Tab Versies met vergelijking. Comfort; versies worden in A al nooit overschreven (A06), dus er gaat niets verloren |
+| E02, E03, E04, E06, E07 | Sessiescheiding, JWT/JWKS, geheimen in logs, Access: pas achter Cloudflare op de AX42 |
+| F01-F09 | AX42-inrichting |
+| G01-G04 | Werkplek per artikel (fase 2) |
+| G05-G10, H09, H14 | WordPress als taken (fase 3); WP-dubbel-concept is hier geborgd |
+| H15, H16 | Back-up en RPO op de AX42 |
+
+### C: Bekend restrisico, gedocumenteerd (2)
+| id | reden |
+|---|---|
+| C04 | Inline redenveld in plaats van window.prompt. Prompt werkt op de Mac (gemeten in Playwright en live 08:45); het iOS-iframe-risico is klein en de reden is optioneel. Herzien bij het eerste gebruik op een telefoon |
+| B08 | Zeven taaksoorten als harde lijst. Het is boekhouding; de soorten wp-* bestaan pas in fase 3 en worden daar per proef (G06-G10) afgedwongen |
+
+**Totaal: A 41 + B 33 + C 2 = 76** (61 oorspronkelijk + 15 nieuw in H). H13 is samengevoegd met H11.
