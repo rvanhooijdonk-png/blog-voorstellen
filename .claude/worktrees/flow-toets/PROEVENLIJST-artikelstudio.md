@@ -1,8 +1,35 @@
-# Proevenlijst artikelstudio
+# Proevenlijst artikelstudio (acceptatietests, één per bevinding). WEBSITE, di 01-12-2026, 09:4x
+
 > Besluiten van Richard (OW-126115): het datamodel is Board v3 per artikel; toegang via Cloudflare Tunnel + Access; het github.io-board vervalt na de migratie; plafond 6 onderzoeksrondes per dag; Object Lock JA; de Mac blijft aan tot fase 4. Besluit 3 (OW-126132): onderzoek = claude3 (Opus + websearch) + codex2 (--search) + Gemini-API; outline = claude3. Alle vijf de besluiten voor fase 1 zijn genomen.
 > Extra opdracht (OW-126131): "Alles begint met 'over welke onderwerpen zal ik gaan schrijven'": briefing-invoer en de koppeling met het inspiratieboard (C11-C13).
- (acceptatietests, één per bevinding). WEBSITE, di 01-12-2026, 09:4x
 Regel (OB-0757, TOEZICHT 09:3x): er komt geen ontwerp v5. Elke P1/P2 uit de toetsen op v1-v4 is hieronder een proef, en de bouw gaat tegen deze lijst. Een review gebeurt op code met draaiende proeven. Ontwerp v4 (flow-toets/ONTWERP-zelfbediening-board-v4.md) is alleen naslag.
+
+## MASTERSCOPE (Richard OW-126191 + OW-126198, 01-12)
+Richard (OW-126191): "Inspiratiepagina met top-generator. Na keuze topic gaat het naar werkplekken artikelen. Ik wil een gekozen onderwerp nog kunnen bijslijpen. … PUBLICATIE: Foutloze publicatie op Wordpress; Foutloze publicatie in Beehiiv in nieuwsbrief format."
+
+**Status:** gebouwd = code met groene proeven; loopt = in bouw of review; open = nog niet begonnen.
+
+| # | onderdeel | fase | proef | status (01-12 12:3x) |
+|---|---|---|---|---|
+| 1 | Inspiratiepagina → onderzoek (knop per item, bundel), via de gedeelde inbox | 1 | C12 (+ contract CONTRACT-inspiratie-inbox-v1.md) | loopt: studiokant claude1, knop op 8797 TRECHTER |
+| 2 | Topic-generator "Ik wil schrijven over X" (HEEL goed) | 1 na kwaliteitsakkoord | C14 | loopt: prototype claude3, daarna Astra + Gemini, daarna Richard |
+| C15 | N1 Bijslijpen: de briefingkaart heeft een veld "voeg toe of verander" plus de knop "Maak compleet". Een taak (claude3) voegt de oorspronkelijke keuze en de toevoegingen (Y, O) samen tot één volledige briefing (vraag, invalshoek, doelgroep, deelonderwerpen, links) en toont een vergelijking oud/nieuw. Pas na Richards "gebruik deze" start het onderzoek (C10). Idempotent (H01/H02); de vorige briefing blijft als versie bewaard | OW-126191 | M |
+| 3 | **N1 Bijslijpen van een gekozen onderwerp** ("ik koos X, voeg Y en O toe, maak het compleet") | 1 | C15 | open |
+| 4 | Startscherm "Waarover ga ik schrijven?" en briefing-invoer | 1 | C11, C13 | loopt (claude1) |
+| 5 | Werkplek artikelen: KIES items (onderzoek, ✕, terugzetten, log, autosave) | 1 | A01-A10, C02, C08, C09, D-groep | gebouwd (41/41 A, 10:52) + loopt (C10-C13) |
+| 6 | Beoordeel outline (verwerk alle doorgegeven specs) | 1 | C03, C06 | gebouwd / loopt |
+| 7 | SCHRIJVEN: artikel in de bestaande artikelwerkplaats, per artikel | 2 | G01-G04 | open (inventaris codex3 klaar) |
+| 8 | **N2 SCHRIJVEN: nieuwsbrief samenstellen** in de werkplek, met dezelfde flexibiliteit (modules, beelden, stats, opmerkingen, versies) | 2 | G11 | open |
+| 9 | Foutloze publicatie op WordPress (draft, controle, live alleen op Richards ja) | 3 | G05-G10, H09, H14 | open (PR #18 ONDERHOUD: Astra GO) |
+| 10 | **N3 Foutloze publicatie in Beehiiv in nieuwsbriefformat** (dezelfde poorten als WP) | 3 | G12 | open: route uitzoeken (zie G12) |
+| 11 | **A Engelse versie** van artikel en nieuwsbrief (NL eerst; ENG met eigen afwijkingen zoals in de outline-opzet) | 2-3 | G13 | open |
+| 12 | **B SEO per artikel**: Rank Math-titel en -omschrijving, focuszoekwoord, interne links (#1098) | 3 | G14 | open |
+| 13 | **C Planning en publicatiekalender**: plandatum, artikel en nieuwsbrief op elkaar afgestemd | 3 | G15 | open |
+| 14 | **D Begeleidende posttekst** (LinkedIn en social) bij elke publicatie (onderdeel van de social-track) | 3 / social | G16 | open |
+| 15 | **E Meten na publicatie** (GSC-posities en bezoekers, Beehiiv opens en clicks) terug in het board, plus een leersignaal voor de topic-generator | 4 | G17 | open |
+| 16 | **F Subtiele koppeling met de passende lezing** | 2-3 | G18 | open |
+| 17 | **H Kostenplafond in euro per dag**: het bedrag volgt van Richard. Tot dan het plafond van 6 onderzoeksrondes per dag | 1 | B05 (wordt een europlafond) | wacht op het bedrag |
+| — | Andere tracks (social, video, infographic): update zodra dit klaar is | na fase 3 | — | buiten deze lijst |
 
 **Bronnen** (afkorting → rapport):
 | afkorting | rapport |
@@ -115,6 +142,14 @@ Regel (OB-0757, TOEZICHT 09:3x): er komt geen ontwerp v5. Elke P1/P2 uit de toet
 | G08 | Media zonder herkomst of rechten maken de taak rood | A2-4 | P |
 | G09 | wp-concept, topbeeld en live na een crash: de externe toestand wordt vastgesteld (postmeta/slug, thumbnail, status) en er komt geen tweede WP-actie | A3-1 | P |
 | G10 | Publiceren alleen na een tweede klik met code; terugdraaien via het bonnetje | F5.6 | P |
+| G11 | N2 Nieuwsbrief samenstellen in de werkplek: een nieuwsbrief-id per editie, met dezelfde modules, beelden, stats, opmerkingen en versies als een artikel; artikelen als blok in te voegen; voorbeeld in nieuwsbriefformat | OW-126191 | W |
+| G12 | N3 Beehiiv: eerst inventariseren (bestaande connector claude.ai Behiiv met draft/test-e-mail/schedule; het Make-scenario 'nieuwsbrief_inventarisatie_eenmalig'; de nieuwsbriefroute van g01d/g10 in v3; de eigenaar). Dan een taak beehiiv-draft (draft + test-e-mail aan Richard) en beehiiv-live alleen op Richards "ja <code>"; controle van het gerenderde format (kop, beelden 200, links, afmeldlink); bonnetje en terugkoppeling van het post-id | OW-126191 | P |
+| G13 | A Engels: na NL-akkoord een ENG-versie per artikel en nieuwsbrief (eigen werkplek-id), met eigen afwijkingen volgens de outline-opzet; Britse spelling; dezelfde blogregels; een eigen WP-taal (WPML) en een eigen Beehiiv-editie of -segment | OW-126198 A | W/P |
+| G14 | B SEO: per artikel Rank Math-titel (≤ 60) en -omschrijving (≤ 155), focuszoekwoord uit de topic-generatorscore, 3-5 interne links (#1098); controle in wp-droogloop | OW-126198 B | P |
+| G15 | C Kalender: per artikel en nieuwsbrief een plandatum; het board toont de kalender; de nieuwsbrief verwijst naar een artikel dat op of vóór die datum live staat (anders rood); wp-live en beehiiv-live alleen op de plandatum na Richards ja | OW-126198 C | P |
+| G16 | D Posttekst: bij elke publicatie een LinkedIn- en social-tekst (Richards stijl, één link), als voorstel in de werkplek; plaatsen gebeurt in de social-track | OW-126198 D | P/social |
+| G17 | E Meten: 7 en 28 dagen na publicatie komen GSC-posities en bezoekers (WP) en opens en clicks (Beehiiv) terug op de kaart; de uitkomst gaat als leersignaal naar de topic-generator (meer-zoals-dit / afgekeurd) | OW-126198 E | X |
+| G18 | F Lezingkoppeling: per artikel één passende lezing (uit site.json), subtiel in het slot; nooit meer dan één; proef op de juiste lezing per thema | OW-126198 F | W |
 
 ## H. Aanval op de statusmachine (codex2, 10:2x) en open punten uit de delta's op v4 (Astra en codex1)
 | id | proef | bron | fase |
@@ -138,32 +173,33 @@ Regel (OB-0757, TOEZICHT 09:3x): er komt geen ontwerp v5. Elke P1/P2 uit de toet
 ## TRIAGE (TOEZICHT(4) 10:2x): wat moet er in fase 1, wat later, wat is restrisico
 **Maatstaf voor A:** Richard alleen, op de Mac, met 1 of 2 tabbladen. Er mag geen dataverlies zijn, geen dubbele betaalde ronde, geen dubbel WP-concept, en er moet herstel na een crash zijn en idempotentie bij een dubbelklik. Daarnaast de kern van het zelf bedienen (OW-125951), zonder welke het board niet bruikbaar is. **claude1 bouwt alleen tegen A.**
 
-### A: MOET voor fase 1 (45)
+### A: MOET voor fase 1 (47)
 | groep | ids | aantal |
 |---|---|---|
 | opslag en herstel | A01-A10 | 10 |
-| taken | B01, B02, B03, B04 (nep-uitvoerder), B07 | 5 |
-| zelf bedienen | C01 (nieuw artikel), C02, C03 (geen lege akkoorden), C06 (commentaar gaat mee: anders gaat invoer verloren), C07, C08, C09, C10 (onderzoek altijd met 3 engines), C11-C13 (briefing en inspiratie, OW-126131); C14 telt pas mee na Richards kwaliteitsakkoord | 11 |
+| taken | B01, B02, B03, B04 (nep-uitvoerder), B06 (timeout zonder dat andere taken stilvallen; Astra-triage 12:2x), B07 | 6 |
+| zelf bedienen | C01 (nieuw artikel), C02, C03 (geen lege akkoorden), C06 (commentaar gaat mee: anders gaat invoer verloren), C07, C08, C09, C10 (onderzoek altijd met 3 engines), C11-C13 (briefing en inspiratie, OW-126131), C15 (bijslijpen, OW-126191); C14 telt pas mee na Richards kwaliteitsakkoord | 12 |
 | import en id's (dataverlies bij de overstap) | D01-D08 | 8 |
 | veiligheid | E01 (Origin/CSRF: elke website in Richards browser kan anders naar 127.0.0.1 posten), E05 (XSS uit onderzoeksinhoud) | 2 |
 | statusmachine | H01, H02, H03, H04, H05, H06, H08, H11, H12 | 9 |
 
-### B: Fase 2-4 (AX42, echte en meerdere uitvoerders, WordPress, back-up/RPO) (33)
+### B: Fase 2-4 (AX42, echte en meerdere uitvoerders, WordPress, back-up/RPO, masterscope) (41)
 | ids | waarom later |
 |---|---|
 | B05, H10 | Plafond met reservering: kostenbewaking, pas zinvol met echte uitvoerders (fase 3/4) |
-| B06, H07 | Timeouts en het bewijs dat een uitvoerder gestopt is: alleen met echte uitvoerders |
+| H07 | Het bewijs dat een uitvoerder gestopt is: alleen met echte uitvoerders |
+| B08 | De zeven taaksoorten als harde lijst; wp-* bestaan pas in fase 3 en worden daar per G-proef afgedwongen (Astra-triage 12:2x: van C naar B) |
 | C05 | Tab Versies met vergelijking. Comfort; versies worden in A al nooit overschreven (A06), dus er gaat niets verloren |
 | E02, E03, E04, E06, E07 | Sessiescheiding, JWT/JWKS, geheimen in logs, Access: pas achter Cloudflare op de AX42 |
 | F01-F09 | AX42-inrichting |
 | G01-G04 | Werkplek per artikel (fase 2) |
 | G05-G10, H09, H14 | WordPress als taken (fase 3); WP-dubbel-concept is hier geborgd |
+| G11-G18 | Nieuwsbrief, Beehiiv, ENG, SEO, kalender, posttekst, meten, lezingkoppeling (masterscope; OW-126191/126198) |
 | H15, H16 | Back-up en RPO op de AX42 |
 
-### C: Bekend restrisico, gedocumenteerd (2)
+### C: Bekend restrisico, gedocumenteerd (1)
 | id | reden |
 |---|---|
 | C04 | Inline redenveld in plaats van window.prompt. Prompt werkt op de Mac (gemeten in Playwright en live 08:45); het iOS-iframe-risico is klein en de reden is optioneel. Herzien bij het eerste gebruik op een telefoon |
-| B08 | Zeven taaksoorten als harde lijst. Het is boekhouding; de soorten wp-* bestaan pas in fase 3 en worden daar per proef (G06-G10) afgedwongen |
 
-**Totaal: A 45 + B 33 + C 2 = 80** (61 oorspronkelijk + 15 nieuw in H + C10-C13). H13 is samengevoegd met H11.
+**Totaal: A 47 + B 41 + C 1 = 89** (61 oorspronkelijk + 15 in H + C10-C15 + G11-G18; C14 nog buiten de telling tot het kwaliteitsakkoord).
