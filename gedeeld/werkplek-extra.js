@@ -1,83 +1,123 @@
-// werkplek-extra.js (WEBSITE 01-12, Richard OW-125934): alleen TOEVOEGINGEN op onderzoeks- en outlinepagina's; bestaande opmaak en knoppen
-// blijven ongewijzigd.
-//  Onderzoek (.tr[data-n] + #plak): per item een ✕ met optionele reden. Het item verdwijnt direct en blijft weg na herladen (localStorage
-//    per artikel). De plakregel krijgt 'WEG: #n (reden)'. Een knop 'Nieuwe onderwerpen' met vrij veld geeft de plakregel voor een nieuwe ronde.
-//  Outline (section.blok.sec met .snr + #plak + #nieuw): per onderdeel een ✕ ('eruit in de volgende versie'), opgenomen in de plakregel,
-//    en een knop 'Maak opnieuw' naast de bestaande knoppen.
-// TOEZICHT schrijft elke WEG-regel bij het verwerken naar leren/afgekeurd-onderwerp.jsonl; de volgende onderzoeksronde krijgt dat mee.
+// werkplek-extra.js (WEBSITE 01-12, Richard OW-125934 + OW-125949): alleen TOEVOEGINGEN op onderzoeks- en outlinepagina's; bestaande
+// opmaak en knoppen blijven ongewijzigd.
+//  Onderzoek (.tr[data-n] + #plak): per item een ✕ met optionele reden. Het item verdwijnt uit de lijst en staat in de tab
+//    'Verwijderde items' (met reden, datum en de volledige inhoud), ook na herladen (localStorage per artikel). 'Terugzetten' haalt het
+//    terug in de lijst en trekt de WEG-regel in. De plakregel krijgt 'WEG: #n (reden)'. 'Nieuwe onderwerpen' geeft de regel voor een nieuwe ronde.
+//  Outline (section.blok.sec met .snr + #plak + #nieuw): hetzelfde per onderdeel, met de tab 'Verwijderde onderdelen' en 'ERUIT: §n';
+//    plus de knop 'Maak opnieuw' naast de bestaande knoppen.
+// TOEZICHT schrijft elke WEG/ERUIT bij het verwerken naar leren/afgekeurd-onderwerp.jsonl; de volgende ronde krijgt dat mee.
 (function () {
   const plak = document.getElementById('plak');
   if (!plak) return;
   const art = location.pathname.replace(/\/index\.html$/, '').replace(/\/$/, '');
-  const titel = (document.querySelector('h1') || {}).textContent || document.title;
+  const titel = ((document.querySelector('h1') || {}).textContent || document.title).trim();
   const sleutel = 'weg:' + art;
-  const lees = () => { try { return JSON.parse(localStorage.getItem(sleutel) || '{}'); } catch (e) { return {}; } };
-  const schrijf = (w) => { try { localStorage.setItem(sleutel, JSON.stringify(w)); } catch (e) { /* geen opslag: alleen deze sessie */ } };
-  let weg = lees();
+  const lees = () => {
+    try {
+      const w = JSON.parse(localStorage.getItem(sleutel) || '{}');
+      for (const k of Object.keys(w)) if (typeof w[k] === 'string') w[k] = { r: w[k], d: '' };
+      return w;
+    } catch (e) { return {}; }
+  };
+  const weg = lees();
+  const schrijf = () => { try { localStorage.setItem(sleutel, JSON.stringify(weg)); } catch (e) { /* geen opslag: alleen deze sessie */ } };
   const stijl = document.createElement('style');
   stijl.textContent = '.wx-x{margin-left:6px;border:1px solid #c9c2b8;background:#fff;border-radius:6px;cursor:pointer;font-size:12px;line-height:1;padding:3px 6px;color:#8a4b2a}'
     + '.wx-x:hover{background:#f6e9e2}.wx-blok{margin:10px 0;padding:10px;border:1px dashed #c9c2b8;border-radius:8px;background:#fffdf9}'
-    + '.wx-blok textarea{width:100%;min-height:48px;font:inherit;margin:6px 0}.wx-regel{font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap;margin-top:6px}';
+    + '.wx-blok textarea{width:100%;min-height:48px;font:inherit;margin:6px 0}.wx-regel{font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap;margin-top:6px}'
+    + '.wx-tabs{display:flex;gap:6px;margin:10px 0}.wx-tab{border:1px solid #c9c2b8;background:#fff;border-radius:16px;padding:4px 12px;cursor:pointer;font:inherit;font-size:13px}'
+    + '.wx-tab.act{background:#2b2b2b;color:#fff;border-color:#2b2b2b}.wx-info{font-size:12px;color:#8a4b2a;margin:4px 0}.wx-terug{margin-left:8px}'
+    + '.wx-leeg{color:#777;font-size:13px;margin:8px 0}';
   document.head.appendChild(stijl);
-  const wegTekst = (pre) => Object.keys(weg).length ? pre + Object.entries(weg).map(([n, r]) => (n.startsWith('§') ? '' : '#') + n + (r ? ' (' + r + ')' : '')).join(', ') : '';
-  // plakregel aanvullen zonder de bestaande logica te raken: na elke wijziging de WEG-staart opnieuw zetten
-  let bezig = false;
-  const bijPlak = (pre) => new MutationObserver(() => {
-    if (bezig || plak.textContent.startsWith('OUTLINE OPNIEUW')) return; bezig = true; // 'Maak opnieuw' draagt zijn eigen ERUIT-lijst
-    const basis = plak.textContent.split(' · WEG')[0].split(' · ERUIT')[0];
-    const staart = wegTekst(pre);
-    const doel = basis + (staart ? staart : '');
-    if (plak.textContent !== doel) plak.textContent = doel; // alleen schrijven bij verschil: geen lus
-    bezig = false;
-  }).observe(plak, { childList: true, characterData: true, subtree: true });
-  const knopX = (n, el, label) => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'wx-x'; b.textContent = '✕'; b.title = label; b.dataset.wx = n;
-    b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const r = window.prompt(label + ' #' + n + '. Reden (optioneel):', '');
-      if (r === null) return;
-      weg[n] = (r || '').trim(); schrijf(weg); el.style.display = 'none';
-      plak.textContent = plak.textContent.split(' · WEG')[0].split(' · ERUIT')[0]; // de waarnemer zet de staart opnieuw
-    });
-    return b;
+  const label = (n) => (String(n).startsWith('§') ? '' : '#') + n;
+  const wegTekst = () => Object.entries(weg).map(([n, v]) => label(n) + (v.r ? ' (' + v.r + ')' : '')).join(', ');
+  const vandaag = () => new Date().toISOString().slice(0, 10);
+  const items = [...document.querySelectorAll('.tr[data-n]')].map((el) => ({ n: el.dataset.n, el }));
+  const nieuw = document.getElementById('nieuw');
+  const secties = items.length ? [] : [...document.querySelectorAll('section.blok.sec')].map((el) => {
+    const nr = (el.querySelector('.snr') || {}).textContent; return nr ? { n: '§' + nr.trim(), el } : null;
+  }).filter(Boolean);
+  const outline = !items.length && secties.length && !!nieuw;
+  const eenheden = items.length ? items : (outline ? secties : []);
+  if (!eenheden.length) return;
+  const staartLabel = outline ? ' · ERUIT: ' : ' · WEG: ';
+  const kaal = (t) => t.split(' · WEG: ')[0].split(' · ERUIT: ')[0];
+  // plakregel aanvullen zonder de bestaande logica te raken; alleen schrijven bij verschil (geen lus)
+  const zetStaart = () => {
+    if (plak.textContent.startsWith('OUTLINE OPNIEUW')) return;
+    const doel = kaal(plak.textContent) + (Object.keys(weg).length ? staartLabel + wegTekst() : '');
+    if (plak.textContent !== doel) plak.textContent = doel;
   };
-  const items = document.querySelectorAll('.tr[data-n]');
-  if (items.length) {
-    bijPlak(' · WEG: ');
-    items.forEach((tr) => {
-      const n = tr.dataset.n;
-      if (n in weg) { tr.style.display = 'none'; return; }
-      (tr.querySelector('.nrk') || tr).appendChild(knopX(n, tr, 'Weg'));
+  new MutationObserver(zetStaart).observe(plak, { childList: true, characterData: true, subtree: true });
+
+  // tabs: lijst / verwijderd
+  let tab = 'lijst';
+  const tabs = document.createElement('div'); tabs.className = 'wx-tabs';
+  const tLijst = document.createElement('button'); tLijst.type = 'button'; tLijst.className = 'wx-tab act'; tLijst.id = 'wx-tab-lijst';
+  tLijst.textContent = outline ? 'Outline' : 'Lijst';
+  const tWeg = document.createElement('button'); tWeg.type = 'button'; tWeg.className = 'wx-tab'; tWeg.id = 'wx-tab-weg';
+  const leeg = document.createElement('p'); leeg.className = 'wx-leeg'; leeg.id = 'wx-leeg';
+  leeg.textContent = outline ? 'Geen verwijderde onderdelen.' : 'Geen verwijderde items.';
+  tabs.append(tLijst, tWeg);
+  eenheden[0].el.insertAdjacentElement('beforebegin', tabs);
+  tabs.insertAdjacentElement('afterend', leeg);
+
+  for (const e of eenheden) {
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'wx-x'; x.textContent = '✕'; x.dataset.wx = e.n;
+    x.title = outline ? 'Eruit in de volgende versie' : 'Weg';
+    x.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const r = window.prompt(x.title + ' ' + label(e.n) + '. Reden (optioneel):', '');
+      if (r === null) return;
+      weg[e.n] = { r: (r || '').trim(), d: vandaag() }; schrijf(); toon();
     });
-    const blok = document.createElement('div'); blok.className = 'wx-blok';
+    const info = document.createElement('div'); info.className = 'wx-info';
+    const infoTekst = document.createElement('span');
+    const terug = document.createElement('button'); terug.type = 'button'; terug.className = 'wx-terug'; terug.textContent = 'Terugzetten'; terug.dataset.wxTerug = e.n;
+    terug.addEventListener('click', (ev) => { ev.stopPropagation(); delete weg[e.n]; schrijf(); toon(); });
+    info.append(infoTekst, terug);
+    const kop = outline ? (e.el.querySelector('h3') || e.el) : (e.el.querySelector('.nrk') || e.el);
+    kop.appendChild(x);
+    if (outline) (e.el.querySelector('h3') || e.el).insertAdjacentElement('afterend', info);
+    else (e.el.querySelector('.tekst') || e.el).insertAdjacentElement('afterbegin', info);
+    e.x = x; e.info = info; e.infoTekst = infoTekst;
+  }
+
+  function toon() {
+    const aantal = Object.keys(weg).length;
+    tWeg.textContent = (outline ? 'Verwijderde onderdelen' : 'Verwijderde items') + ' (' + aantal + ')';
+    tLijst.classList.toggle('act', tab === 'lijst'); tWeg.classList.toggle('act', tab === 'weg');
+    leeg.style.display = tab === 'weg' && !aantal ? '' : 'none';
+    for (const e of eenheden) {
+      const isWeg = e.n in weg;
+      e.el.style.display = (tab === 'lijst') !== isWeg ? '' : 'none';
+      e.x.style.display = isWeg ? 'none' : '';
+      e.info.style.display = isWeg ? '' : 'none';
+      if (isWeg) e.infoTekst.textContent = 'Verwijderd' + (weg[e.n].d ? ' op ' + weg[e.n].d : '') + (weg[e.n].r ? ': ' + weg[e.n].r : '');
+    }
+    const blok = document.getElementById('wx-blok'); if (blok) blok.style.display = tab === 'lijst' ? '' : 'none';
+    zetStaart();
+  }
+  tLijst.addEventListener('click', () => { tab = 'lijst'; toon(); });
+  tWeg.addEventListener('click', () => { tab = 'weg'; toon(); });
+
+  if (!outline) {
+    const blok = document.createElement('div'); blok.className = 'wx-blok'; blok.id = 'wx-blok';
     blok.innerHTML = '<b>Nieuwe onderwerpen</b> <span>(meer over X, niet Y)</span><textarea id="wx-wens" placeholder="bijv. meer over energie; niet over chips"></textarea>'
       + '<button type="button" id="wx-nieuw">Nieuwe onderwerpen</button><div class="wx-regel" id="wx-regel"></div>';
-    items[items.length - 1].insertAdjacentElement('afterend', blok); // onder de lijst, niet in de vaste balk
+    eenheden[eenheden.length - 1].el.insertAdjacentElement('afterend', blok);
     document.getElementById('wx-nieuw').addEventListener('click', () => {
-      const gekozen = [...document.querySelectorAll('.tr.gek[data-n]')].map((t) => '#' + t.dataset.n);
+      const gekozen = [...document.querySelectorAll('.tr.gek[data-n]')].filter((t) => !(t.dataset.n in weg)).map((t) => '#' + t.dataset.n);
       const wens = document.getElementById('wx-wens').value.trim();
-      document.getElementById('wx-regel').textContent = 'NIEUWE RONDE ' + titel.trim() + ': behoud gekozen ' + (gekozen.join(', ') || '-')
-        + '; weg ' + (wegTekst('') || '-') + '; wens: "' + (wens || '-') + '"';
+      document.getElementById('wx-regel').textContent = 'NIEUWE RONDE ' + titel + ': behoud gekozen ' + (gekozen.join(', ') || '-')
+        + '; weg ' + (wegTekst() || '-') + '; wens: "' + (wens || '-') + '"';
     });
-    plak.textContent = plak.textContent.split(' · WEG')[0];
-    return;
-  }
-  const secties = document.querySelectorAll('section.blok.sec');
-  const nieuw = document.getElementById('nieuw');
-  if (secties.length && nieuw) {
-    bijPlak(' · ERUIT: ');
-    secties.forEach((s) => {
-      const nr = (s.querySelector('.snr') || {}).textContent;
-      if (!nr) return;
-      const n = '§' + nr.trim();
-      if (n in weg) { s.style.display = 'none'; return; }
-      (s.querySelector('h3') || s).appendChild(knopX(n, s, 'Eruit in de volgende versie'));
-    });
+  } else {
     const opnieuw = document.createElement('button'); opnieuw.type = 'button'; opnieuw.id = 'wx-opnieuw'; opnieuw.textContent = '⟲ Maak opnieuw';
     nieuw.insertAdjacentElement('afterend', opnieuw);
     opnieuw.addEventListener('click', () => {
-      plak.textContent = 'OUTLINE OPNIEUW ' + titel.trim() + ': geheel nieuwe outline' + (Object.keys(weg).length ? ', zonder ' + wegTekst('') : '');
+      plak.textContent = 'OUTLINE OPNIEUW ' + titel + ': geheel nieuwe outline' + (Object.keys(weg).length ? ', zonder ' + wegTekst() : '');
     });
-    plak.textContent = plak.textContent.split(' · ERUIT')[0];
   }
+  toon();
 })();
