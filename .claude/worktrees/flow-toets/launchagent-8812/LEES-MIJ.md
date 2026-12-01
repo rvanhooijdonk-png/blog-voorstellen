@@ -8,16 +8,16 @@ de server na GO, Richard voert de `launchctl`-stappen uit.
 
 | Bestand | Wat | Komt op |
 |---|---|---|
-| `server/werkplek_server.py` | live server met twee wijzigingen: (1) eerst de poort binden, daarna pas werkers; bezette poort = exit 0 zonder werkers; (2) codepad uit `werkplek-code.conf`, plus `--controleer` | `~/toezicht-gereedschap/rij-artikelen/trends-v2b/werkplek_server.py` |
+| `server/werkplek_server.py` | live server met twee wijzigingen: (1) eerst de poort binden, daarna pas werkers; bezette poort = exit 0 zonder werkers; (2) codepad uit `werkplek-code.conf`, plus `--controleer`; (3) optioneel één extra toegestane Origin uit dezelfde conf (§6) | `~/toezicht-gereedschap/rij-artikelen/trends-v2b/werkplek_server.py` |
 | `server/server.diff` | dezelfde wijziging als patch, met de sha256 van de bron | (ter controle) |
-| `server/werkplek-code.conf` | het enige codepad (`CODE=...`) | naast de server, in `trends-v2b/` |
+| `server/werkplek-code.conf` | het enige codepad (`CODE=...`) en, uitgezet, de extra origin (`# ORIGIN=...`) | naast de server, in `trends-v2b/` |
 | `start-werkplek-8812.sh` | startscript voor launchd (exitcode-afspraak hieronder) | `~/toezicht-gereedschap/bin/` |
 | `nl.richardvanhooijdonk.werkplek-8812.plist` | LaunchAgent: RunAtLoad, KeepAlive SuccessfulExit=false, ThrottleInterval 30 | `~/Library/LaunchAgents/` |
 | `controle-8812.zsh` | alleen lezen: `launchd`, `vrij <pid>`, `oud`, `wie`, `geenjob`; een launchctl-fout is exit 2, nooit 'niet geladen' | `~/toezicht-gereedschap/bin/` |
 | `terugval-8812.zsh` | terugval en terugzetten (stap 3 en 4); stopt bij de eerste fout vóór herstellen en starten | `~/toezicht-gereedschap/bin/` |
 | `lees-startregel.py` | alleen lezen: legt de startregel van een draaiend proces vast; `--is-server` stelt vast of een PID de werkplekserver is | `~/toezicht-gereedschap/bin/` |
 | `huidige-startregel.txt` | de startregel van 8812 zoals vastgelegd op 01-12 | (ter controle) |
-| `proeven/` | p1-1 startlus, p1-2 poort, p1-3 overzetten, p1-3b terugval, p2-1 codepad, p2-2 launchctl-fout; `draai-alle.zsh` | (blijft hier) |
+| `proeven/` | p1-1 startlus, p1-2 poort, p1-3 overzetten, p1-3b terugval, p2-1 codepad, p2-2 launchctl-fout, p3 origin; `draai-alle.zsh` | (blijft hier) |
 
 ## Exitcode-afspraak (bevinding 1)
 
@@ -162,3 +162,21 @@ Verdwijnt de codemap tijdens bedrijf, dan blijven `beeld`, `beeldbron` en `koste
 (`from keten import naamgrens` in `beeld.py`, `from keten import verrijk` in `beeldbron.py`) en bestandslezingen onder de codemap
 mislukken dan wel, per aanvraag. De server blijft luisteren, dus launchd merkt dit niet en de startcontrole bewaakt het niet. Na het
 verdwijnen geeft de eerstvolgende start CONFIGFOUT. Een detached pin die niemand bewerkt, voorkomt dit.
+
+## 6. Extra Origin voor werkplek.<domein> achter Cloudflare Access (launchagent-8812-origin)
+
+POST-verzoeken komen alleen door als de `Origin`-kop exact gelijk is aan een toegestane origin. Standaard zijn dat de eigen pagina's
+`http://127.0.0.1:<poort>` en `http://localhost:<poort>` (ongewijzigd t.o.v. de live server). Via de proxyroute stuurt de browser
+`Origin: https://werkplek.<domein>`. Die origin mag erbij met precies één regel in `trends-v2b/werkplek-code.conf`:
+
+    ORIGIN=https://werkplek.<domein>
+
+- Eén plek: alleen deze conf. Er is geen omgevingsvariabele; startscript en plist blijven ongewijzigd. Een handmatige start en een
+  launchd-start gedragen zich dus hetzelfde.
+- Vorm: `https://` plus een hostnaam in kleine letters, zonder poort, pad of slash (zo stuurt een browser hem). Een andere vorm of een
+  tweede `ORIGIN=`-regel geeft `CONFIGFOUT` (exit 78). Het startscript maakt daar exit 0 zonder start van, dus er ontstaat geen startlus.
+- De vergelijking is exacte gelijkheid. `http://`, een andere host, een subdomein, een achtervoegsel (`…voorbeeld.nl.evil.nl`), `:443`,
+  een slash of hoofdletters komen niet door (proef p3).
+- Aanzetten: regel toevoegen, `werkplek_server.py --controleer` (meldt `extra origin: https://werkplek.<domein>`), daarna de server
+  herstarten (`launchctl kickstart -k gui/$(id -u)/nl.richardvanhooijdonk.werkplek-8812`). De conf wordt alleen bij de start gelezen.
+- De server bindt nog steeds alleen op 127.0.0.1. Cloudflare Access en de tunnel staan daarvoor; die configuratie valt buiten dit pakket.

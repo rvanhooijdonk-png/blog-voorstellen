@@ -53,13 +53,16 @@ def _configfout(reden: str):
     sys.exit(78)
 
 
-def _lees_code(conf: Path = CODE_CONF) -> Path:
-    """Eén regel CODE=<absoluut pad> (commentaar met #); de map moet productie/fabriek bevatten."""
+def _conf_regels(conf: Path) -> list[str]:
     try:
-        regels = [r.strip() for r in conf.read_text(encoding="utf-8").splitlines()]
+        return [r.strip() for r in conf.read_text(encoding="utf-8").splitlines()]
     except OSError as e:
         _configfout(f"{conf} niet leesbaar: {e.strerror}")
-    waarden = [r[5:].strip() for r in regels if r.startswith("CODE=")]
+
+
+def _lees_code(conf: Path = CODE_CONF) -> Path:
+    """Eén regel CODE=<absoluut pad> (commentaar met #); de map moet productie/fabriek bevatten."""
+    waarden = [r[5:].strip() for r in _conf_regels(conf) if r.startswith("CODE=")]
     if len(waarden) != 1 or not waarden[0].startswith("/"):
         _configfout(f"{conf}: verwacht precies één regel CODE=<absoluut pad>")
     code = Path(waarden[0])
@@ -68,7 +71,24 @@ def _lees_code(conf: Path = CODE_CONF) -> Path:
     return code
 
 
+# launchagent-8812-origin: de proxyroute werkplek.<domein> (Cloudflare Access) stuurt Origin https://werkplek.<domein>. Hooguit één extra
+# origin, alleen uit dezelfde conf (geen omgevingsvariabele: één plek, ook voor een handmatige start). Canonieke vorm zoals een browser
+# hem stuurt (kleine letters, geen poort, pad of slash); de vergelijking in _poort_ok is daarna exacte gelijkheid.
+_ORIGIN_RE = re.compile(r"https://(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
+
+
+def _lees_extra_origin(conf: Path = CODE_CONF) -> str | None:
+    """Geen regel ORIGIN= → None (alleen de eigen 127.0.0.1-pagina); precies één geldige regel → die origin; anders CONFIGFOUT."""
+    waarden = [r[7:].strip() for r in _conf_regels(conf) if r.startswith("ORIGIN=")]
+    if not waarden:
+        return None
+    if len(waarden) > 1 or not _ORIGIN_RE.fullmatch(waarden[0]):
+        _configfout(f"{conf}: verwacht hooguit één regel ORIGIN=https://<hostnaam> (kleine letters, zonder poort, pad of slash)")
+    return waarden[0]
+
+
 CODE = _lees_code()
+EXTRA_ORIGIN = _lees_extra_origin()
 sys.path.insert(0, str(CODE))
 try:
     from productie.fabriek import beeld, beeldbron, kosten  # noqa: E402
@@ -4187,7 +4207,8 @@ class Handler(BaseHTTPRequestHandler):
     def _poort_ok(self) -> str | None:
         """Alleen de eigen pagina: Origin van deze server, JSON en een geldig sessietoken (punt 2)."""
         poort = self.server.server_address[1]
-        if self.headers.get("Origin") not in (f"http://127.0.0.1:{poort}", f"http://localhost:{poort}"):
+        toegestaan = (f"http://127.0.0.1:{poort}", f"http://localhost:{poort}") + ((EXTRA_ORIGIN,) if EXTRA_ORIGIN else ())
+        if self.headers.get("Origin") not in toegestaan:  # exacte gelijkheid: geen voorvoegsel-, subdomein- of schematrucs
             return "verkeerde herkomst"
         if (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
             return "alleen application/json"
@@ -4366,7 +4387,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--controleer"]:  # launchagent-8812: dezelfde configuratie en imports als een echte start, zonder poort of werkers
-        print(f"werkplek: configuratie in orde (CODE={CODE})")
+        print(f"werkplek: configuratie in orde (CODE={CODE}) extra origin: {EXTRA_ORIGIN or 'geen'}")
         sys.exit(0)
     poort = int(sys.argv[1]) if len(sys.argv) > 1 else 8812
     try:  # launchagent-8812 P1: eerst de poort binden; die binding is de grens tegen een tweede server, voor elke startwijze

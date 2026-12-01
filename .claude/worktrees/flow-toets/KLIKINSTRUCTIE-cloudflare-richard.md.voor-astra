@@ -1,0 +1,31 @@
+# Cloudflare voor de artikelstudio: klikinstructie voor Richard (10-15 minuten, wo 02-12)
+Doel: het board op de AX42 is via `https://studio.<jouw-domein>` bereikbaar, alleen voor jou, met een inlogcode per e-mail. Er komt geen open poort.
+
+**Begin hier:** open dash.cloudflare.com en ga naar **Websites**. Staat **richardvanhooijdonk.com** of **vanhooijdonk.com** erin?
+- **Ja → stap A:** je gebruikt dat domein met het subdomein `studio.` (bijvoorbeeld `studio.vanhooijdonk.com`). Ga verder met stap 1.
+- **Nee → stap B:** een apart werkdomein. **Verander niets aan de nameservers van je live site**: dat raakt je website en je mail. Zet in plaats daarvan een eigen werkdomein in Cloudflare (een bestaand of een nieuw domein; een aankoop beslis en doe je zelf) en ga daarmee verder met stap 1.
+
+## Stappen
+1. **Inloggen:** ga naar dash.cloudflare.com en log in met je eigen account.
+2. **Zero Trust openen:** in de linkerbalk Zero Trust. Kies bij de eerste keer een teamnaam (bijvoorbeeld `vanhooijdonk`) en het **Free**-plan. Vraagt Cloudflare een betaalmethode, dan is dat jouw keuze; het Free-plan kost niets.
+3. **Tunnel maken:** Networks → Tunnels → **Create a tunnel** → type **Cloudflared** → naam `artikelstudio-ax42` → Save.
+   - Cloudflare toont nu een installatieregel met een **token**. **Plak die nergens in een chat.** VERHUIS geeft je een plakregel om die zelf op de AX42 uit te voeren; de token gaat dan rechtstreeks in een root-bestand.
+4. **Public hostname**, in dezelfde tunnel, tab Public Hostname → **Add a public hostname**:
+   - Subdomain `studio`, Domain = je gekozen domein;
+   - Service type **HTTP**, URL `127.0.0.1:8830` → Save.
+5. **Access-app:** Access → Applications → **Add an application** → **Self-hosted**:
+   - Application name `Artikelstudio`;
+   - Application domain `studio.<jouw-domein>`;
+   - Session duration **24 hours** → Next.
+6. **Wie erin mag:** policy name `Alleen Richard`, Action **Allow**, Include → **Emails** → je eigen e-mailadres(sen) → Next → Add application.
+   - Bij Authentication: laat **One-time PIN** aan.
+7. **Gegevens voor VERHUIS (niet geheim):** open de app en noteer:
+   - het **Application Audience (AUD) tag**;
+   - je **team domain** (`<teamnaam>.cloudflareaccess.com`).
+   Geef die twee aan TOEZICHT; de studio controleert daarmee de inlog.
+8. **Klaar.** Zeg tegen TOEZICHT: "cloudflare klaar: domein <…>". VERHUIS zet daarna de tunnel op de AX42 aan, met een plakregel voor jou.
+
+## Wat je NIET hoeft te doen
+- Geen DNS-records van je site of mail wijzigen.
+- Geen tokens of wachtwoorden aan een agent geven.
+- Geen poorten op de AX42 openzetten.

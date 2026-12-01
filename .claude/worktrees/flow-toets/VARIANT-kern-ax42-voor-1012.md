@@ -1,0 +1,52 @@
+# Variant: de kern op de AX42 vóór vertrek za 19-12 (eerder: vóór do 10-12) (WEBSITE, di 01-12-2026 14:5x; voor TOEZICHT en Richard)
+**Doel:** op do 10-12 werkt Richard met alleen zijn MacBook via https met inlog: board, onderzoek, outline, schrijven en WP-concept. De rest (G11-G18, Beehiiv, ENG, kalender, posttekst, meten) komt na 10-12.
+
+## Wat er in de kern zit, en hoe (zo min mogelijk nieuwbouw)
+| onderdeel | hoe | nieuw? |
+|---|---|---|
+| Board + onderzoek + outline | artikelstudio fase 1 zoals die nu op de Mac groen is (47 A + 16 F1; fix2 loopt). Van de 12 R-proeven horen R04, R11, R12, R13, R14, R15, R17 en R22 in de kern (Astra en TOEZICHT 14:5x); R19, R20, R31 en R32 komen na 10-12 | bestaand, afmaken |
+| Onderzoek met echte engines | claude3 (sessie staat op de AX42, toets do 03-12 14:10) + codex2 + Gemini-API | inrichten |
+| Schrijven | de bestaande werkplek (8812, één artikel: AI-trends) **ongewijzigd** naar de AX42 (lift-and-shift, met de LaunchAgent-fix als systemd-dienst). Werkplek per artikel (fase 2) komt na 10-12 | verhuizen |
+| WP-concept | de bestaande ONDERHOUD-keten (werkplek-naar-artikel.py, plaats-concept.sh; PR #18) als taak vanaf de AX42. De **beperkte wrapper (G05) komt na 10-12**; tot dan dezelfde route als op de Mac, alleen concept, live blijft 'ja <code>' bij ONDERHOUD | verhuizen |
+| Toegang | Cloudflare Tunnel + Access (besluit 2) | inrichten (Richard) |
+
+## Kritisch pad (P80)
+| wanneer | wat | wie |
+|---|---|---|
+| wo 02-12 | fix2 klaar + delta-review; Richard maakt de Cloudflare-zone en Access-app aan (plakregels van VERHUIS) | claude3, codex1/2, Richard |
+| do 03-12 | claude3-sessie op de AX42 getoetst (14:10); VERHUIS: gebruikers, B2 + Object Lock, tunnel (plakregels voor Richard) | VERHUIS, Richard |
+| vr 04-12 | studio op de AX42 (systemd), import van de 16 pagina's, Access-proef E01/E07 vanaf de MacBook | WEBSITE + VERHUIS |
+| ma 07-12 | werkplek 8812 lift-and-shift + WP-conceptroute vanaf de AX42 (ssh-sleutel: Richard of VERHUIS, geen nieuwe kopieerroute van WEBSITE) | VERHUIS, ONDERHOUD |
+| di 08-12 | E2E op de AX42 met de Mac uit: nieuw onderwerp → onderzoek (3 engines) → outline → schrijven → WP-concept; rollback naar de Mac geoefend | WEBSITE, codex-review |
+| wo 09-12 | review-GO, fixes, Richard klikt het pad zelf (klikpad-regel) | codex, Richard |
+
+**P80 kern op de AX42: vr 18-12 18:00 (~80%; Astra 14:4x). Streefdatum wo 09-12 (40-50%).** Vijf afhankelijkheden buiten de rij (Cloudflare, VERHUIS, claude3-sessie, ssh-sleutel, ONDERHOUD) moeten op tijd vallen. De schrijfwerkplek krijgt de route werkplek.<domein> met een configureerbare toegestane Origin (lift-and-shift-pakket).
+
+## Harde voorwaarden (anders schuift het)
+1. Richard maakt uiterlijk **wo 02-12** de Cloudflare-zone en Access-app aan.
+2. De claude3-sessie op de AX42 werkt op **do 03-12** zonder nieuwe inlog (anders herlogin door Richard).
+3. Scope-stop: tot 10-12 komt er niets meer bij in groep A.
+4. Rollback: tot 10-12 blijft de Mac-stack startklaar; de Mac kan uit, maar wordt niet gewist.
+
+## Na 10-12 (blijft de planning van codex4)
+Fase 1 volledig (overige R-proeven, echte plafonds) vr 18-12; fase 2 (werkplek per artikel, nieuwsbrief, ENG, lezing) di 12-01; fase 3 (wrapper, WP-live, Beehiiv, SEO, kalender) di 02-02; fase 4 di 16-03.
+
+## Herziening (Richard OW-126684, via TOEZICHT 15:0x): vertrek **za 19-12**, 2 weken VS, Mac thuis UIT
+De harde grens is nu **vr 18-12**: de kern draait en is getest op de AX42, de Mac staat uit en Richard werkt vanuit de VS via Cloudflare Access op de MacBook.
+
+| mijlpaal | uiterlijk | wat |
+|---|---|---|
+| streefdatum kern | **wo 09-12** | zoals het kritisch pad hierboven |
+| Richards eigen klikpad op de AX42 | **ma 14-12** | nieuw onderwerp → onderzoek → outline → schrijven → WP-concept, vanaf de MacBook via Access; daarna 4 dagen herstelruimte |
+| E2E met de Mac UIT | **di 15-12** | de hele keten plus de rij, wachters en keten-nacht zonder Mac (zie hieronder) |
+| herstel en reserve | wo 16 t/m vr 18-12 | alleen fixes; geen nieuwe scope |
+| vertrek | za 19-12 | Mac uit, twee weken |
+
+**Wat de Mac nu nog draait** (gemeten 01-12 15:0x) en wat dus vóór 15-12 naar de AX42 moet of twee weken stil mag liggen (VERHUIS groep B):
+- **alle Claude-kanaalsessies** (TOEZICHT, WEBSITE, SEO, SEA, ONDERHOUD, TRECHTER, VERHUIS, KEYNOTE, enz.) met hun wekkers (CronCreate 15-min en uurregels) en socket-berichten (/tmp/cc-socks);
+- **de v3-rij:** rijloper.sh (16 lussen), claudeloper.sh (11), auto-pijplijn.sh, herverdeel.sh, werkvoorraad-aanvul.sh, rookproef-wacht, schoonmaak, meter-slots, kloon-pijplijn.sh-runs; alle codex/claude-CLI-sessies (sleutels in ~/.codexN en ~/.claude-sleutel-claudeN);
+- **diensten:** keten/server.py (8797, inspiratie en borden, met de keten-nacht en nachtcontrole 07:00), werkplek_server.py (8812), takenhub-mcp, ochtend_plan_bewaking.py;
+- **wachters van TOEZICHT:** merge-wachter.sh, ci-melder.sh, w-admin.sh (12 stuks), rij-1173-1171-1172.zsh, rij-1174.zsh, stap4-*.sh, vaste-set-auto.sh, w-verhaalregister;
+- **blog-seo-geo:** rondes-wachtrij.sh en proef-en-commit.sh;
+- **Backblaze** (bzserv): de back-up van de Mac zelf; die valt weg als de Mac uit staat (de webdienst-back-ups lopen al via VPS → B2);
+- **AX42-kopieerroutes** (alleen vanaf de Mac; regel: geen nieuwe routes zonder Richard).
