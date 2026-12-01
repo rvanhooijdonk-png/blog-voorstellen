@@ -62,3 +62,30 @@ Punt 1 (alle Claude-kanaalsessies, TOEZICHT inbegrepen, met wekkers en berichten
 - **Accounts:** de sleutels van claude1-4 en codex1-4 staan op de AX42, maar of ze werken is niet gemeten. Toets per account uiterlijk **do 03-12**; een herlogin door Richard uiterlijk **vr 11-12**.
 - **Berichtroute:** een postbus op de AX42 (`/srv/kanalen/postbus/<kanaal>/in/`) plus een GitHub-spiegel om mee te lezen.
 - **Schijf AX42:** 86% vol (61 GB vrij). De studio (~16 MB) en de werkplekmedia passen, maar klonen of de rij op de AX42 vragen een eigen schijfgrens en opruimregel.
+
+## BESLUIT REIS (Richard OW-126790 "reis: advies", via TOEZICHT 16:0x), geldt 19-12 t/m ±02-01
+| onderdeel | tijdens de reis |
+|---|---|
+| artikelstudio-kern (board, onderzoek, outline, schrijven, WP-concept) via Cloudflare Access | **DRAAIT** op de AX42 |
+| 8797 (inspiratie/borden) en keten-nacht | **PAUZE**, na terugkomst inhalen |
+| v3-rij en autonome bouw | **PAUZE**, met een beproefde hervat-route |
+| kanalen | **alleen TOEZICHT** draait door (bewaking en meldingen) |
+| SEO-rondes | **PAUZE** |
+
+**Golf C wordt daarmee kleiner:** alleen TOEZICHT + onafhankelijke bewaking (AX42, tunnel, back-up) + de artikelkern. De proef C-24u (zo 13-12 15:00 → ma 14-12 15:00) toetst alleen dat: TOEZICHT-ronde en uurmelding komen via de postbus, de bewaker meldt een gestopte studio of tunnel, en Richard kan op de MacBook het kernpad lopen met de Mac uit.
+
+### Procedure 'pauzeer-voor-vertrek' (uiterlijk vr 18-12 17:00) + proef
+1. Rij: INTEGRATIE-PAUZE staat al; zet de rijlopers en claudelopers op een eigen PAUZE-vlag (geen nieuwe starts), wacht tot lopende runs klaar zijn, en leg per account vast wat er openstaat (lijst + sha's).
+2. 8797 en keten-nacht: netjes stoppen via de eigen stopregel van de keten (VERHUIS en TRECHTER); de laatste stand opslaan (keuzes.json, inname-cursor).
+3. SEO-rondes: rondes-wachtrij leeg laten lopen en dan stoppen.
+4. Wachters van TOEZICHT: alleen de bewaking blijft; de rest stopt.
+5. Mac: back-up van de rijstatus, ontvangsten en open orders naar B2, met sha-lijst. Daarna uit.
+**Proef pauzeer (ma 14-12, na C-24u):** pauzeer alles, controleer dat er 30 min lang geen nieuwe start is, dat de stand op B2 staat en dat de AX42-kern blijft werken.
+
+### Procedure 'hervat-na-terugkomst' (±02-01) + proef
+1. Mac aan; controleer de schijf (≥ 60 GB) en de accounts (sessie per account; een herlogin alleen door Richard).
+2. Haal de stand terug van B2 en vergelijk de sha-lijst.
+3. Keten: inhalen in volgorde (inname 2 weken, daarna keten-nacht), met een schijfwacht.
+4. Rij: PAUZE-vlag eraf, eerst één taak als rookproef, dan de rest; INTEGRATIE-TOEGESTAAN blijft zoals hij was.
+5. SEO-rondes: hervatten.
+**Proef hervat (di 15-12, na de pauzeer-proef):** hervat alles en controleer dat binnen 1 uur één taak start en afrondt zonder dubbele starts, dat de keten-inname zonder gaten verder gaat, en dat rookproef-alle groen is.
