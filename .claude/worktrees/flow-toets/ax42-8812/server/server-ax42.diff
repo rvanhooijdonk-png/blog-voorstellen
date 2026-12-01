@@ -1,0 +1,46 @@
+# server-ax42.diff: wijziging t.o.v. launchagent-8812/server/werkplek_server.py (= live trends-v2b op de Mac, sha256 640028772be343fea43c60571a08a6f809edd911b1820a66aa26fb968c9e3256, gemeten 01-12-2026)
+--- a/werkplek_server.py
++++ b/werkplek_server.py
+@@ -95,6 +95,32 @@
+ except ImportError as _e:
+     _configfout(f"import uit {CODE} mislukt: {_e}")
+ 
++
++def _gemini_credential() -> str | None:
++    """ax42-8812: systemd LoadCredential=gemini:<bestand> geeft $CREDENTIALS_DIRECTORY/gemini. Zonder CREDENTIALS_DIRECTORY (Mac,
++    handmatige start) None: dan blijft beeld.sleutel() ongewijzigd. Met de map moet het bestand er zijn, anders CONFIGFOUT (exit 78,
++    geen herstart). De sleutel blijft in dit proces: niet in de omgeving, niet in een melding."""
++    d = os.environ.get("CREDENTIALS_DIRECTORY")
++    if not d:
++        return None
++    try:
++        waarde = (Path(d) / "gemini").read_text(encoding="utf-8").strip()
++    except OSError as e:
++        _configfout(f"credential 'gemini' niet leesbaar in $CREDENTIALS_DIRECTORY: {e.strerror}")
++    if not waarde or any(c.isspace() for c in waarde):
++        _configfout("credential 'gemini' is leeg of bevat witruimte (verwacht alleen de sleutel)")
++    return waarde
++
++
++_GEMINI = _gemini_credential()
++if _GEMINI:
++    _beeld_sleutel = beeld.sleutel
++
++    def _sleutel(naam: str = "GEMINI_API_KEY") -> str:
++        return _GEMINI if naam == "GEMINI_API_KEY" else _beeld_sleutel(naam)
++
++    beeld.sleutel = _sleutel  # ook beelds eigen aanroepen van sleutel() lopen via deze modulenaam
++
+ MEDIA = HIER / "werkplek-media"
+ STAND = HIER / "werkplek-stand.json"        # Richards keuzes, server-side (TOEZICHT 23-11: niet in localStorage)
+ KOSTEN = HIER / "werkplek-kosten.json"      # eigen lokaal kostenregister (TOEZICHT 23-11: niet in de live config van studio2)
+@@ -4387,7 +4413,8 @@
+ 
+ if __name__ == "__main__":
+     if sys.argv[1:] == ["--controleer"]:  # launchagent-8812: dezelfde configuratie en imports als een echte start, zonder poort of werkers
+-        print(f"werkplek: configuratie in orde (CODE={CODE}) extra origin: {EXTRA_ORIGIN or 'geen'}")
++        print(f"werkplek: configuratie in orde (CODE={CODE}) extra origin: {EXTRA_ORIGIN or 'geen'}"
++              f" gemini-credential: {'aanwezig' if _GEMINI else 'geen'}")  # ax42-8812: alleen aanwezig/geen, nooit de waarde
+         sys.exit(0)
+     poort = int(sys.argv[1]) if len(sys.argv) > 1 else 8812
+     try:  # launchagent-8812 P1: eerst de poort binden; die binding is de grens tegen een tweede server, voor elke startwijze

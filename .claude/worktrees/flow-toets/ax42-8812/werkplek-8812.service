@@ -1,0 +1,49 @@
+# werkplek-8812.service (ax42-8812): de werkplek 8812 (één artikel, AI-trends) als systemd-dienst op de AX42; lift-and-shift van de
+# LaunchAgent-versie (launchagent-8812). Geplaatst door installeer-ax42-8812.sh --echt in /etc/systemd/system/; niet met de hand bewerken.
+#
+# Exitafspraak (vertaling van de LaunchAgent-afspraak, Astra-checklist 'systemd-unit'):
+#   78  CONFIGFOUT (werkplek-code.conf, codemap, import of credential): Restart blokkeert via RestartPreventExitStatus=78; de unit staat
+#       'failed' met status 78. Na herstel: systemctl restart werkplek-8812.
+#   0   8812 was al bezet: de server stopt zonder werkers. Geen herstart (exit 0 is geen failure); de unit staat 'inactive', dus nooit
+#       een gezond ogende dienst. installeer-ax42-8812.sh eist daarna is-active, HTTP 200 én listener = MainPID.
+#   anders (exception, signaal): Restart=on-failure na 5 s, hooguit 5 keer per 10 minuten.
+# Geheimen: alleen LoadCredential (gemini). Geen Environment=/EnvironmentFile= met sleutels; werkplek-8812.env.voorbeeld is invoer voor
+# het installatiescript, niet voor deze dienst.
+
+[Unit]
+Description=Werkplek 8812 (artikelwerkplek AI-trends, 127.0.0.1:8812)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=werkplek
+Group=werkplek
+WorkingDirectory=/srv/werkplek-8812/rij-artikelen/trends-v2b
+ExecStart=/srv/werkplek-8812/venv/bin/python /srv/werkplek-8812/rij-artikelen/trends-v2b/werkplek_server.py 8812
+Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+LoadCredential=gemini:/etc/werkplek-8812/gemini
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=78
+UMask=0027
+
+# Afscherming
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/srv/werkplek-8812/rij-artikelen/trends-v2b
+ReadOnlyPaths=/srv/werkplek-8812/rij-artikelen/trends-v2b/werkplek_server.py /srv/werkplek-8812/rij-artikelen/trends-v2b/werkplek-code.conf
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
