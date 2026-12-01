@@ -1,6 +1,6 @@
 {
  "schema": "groeibord-publiek/1",
- "gebouwd": "30-11-2026 08:43",
+ "gebouwd": "01-12-2026 14:56",
  "overzicht": {
   "keten": [
    {
@@ -31,7 +31,7 @@
     "plan_klaar": 1,
     "plan_totaal": 5,
     "kern_label": "klikken uit Google, blog, 7 dagen",
-    "kern_waarde": "435",
+    "kern_waarde": "532",
     "kosten_status": "geen extra externe kosten"
    },
    {
@@ -40,7 +40,7 @@
     "plan_klaar": 1,
     "plan_totaal": 5,
     "kern_label": "ChatGPT noemt Richard",
-    "kern_waarde": "27 van 45 antwoorden",
+    "kern_waarde": "23 van 45 antwoorden",
     "kosten_status": "geen extra externe kosten"
    },
    {
@@ -49,8 +49,8 @@
     "plan_klaar": 2,
     "plan_totaal": 13,
     "kern_label": "campagnes (details op het SEA-bord)",
-    "kern_waarde": "geen actief",
-    "kosten_status": "geen budget goedgekeurd"
+    "kern_waarde": "2 actief",
+    "kosten_status": "binnen"
    }
   ]
  },
@@ -89,17 +89,16 @@
   },
   "delen": {
    "Blog EN": {
-    "klikken_7d": 398,
-    "vertoningen_7d": 57016,
-    "trend_pct": 31,
+    "klikken_7d": 495,
+    "vertoningen_7d": 61744,
+    "trend_pct": 48,
     "reeks_90d": [
-     23.0,
-     20.0,
-     19.67,
-     19.25,
-     19.6,
-     18.83,
-     18.43,
+     17.0,
+     18.0,
+     18.0,
+     18.75,
+     18.0,
+     17.67,
      19.29,
      20.43,
      20.0,
@@ -182,22 +181,22 @@
      49.43,
      51.57,
      55.29,
-     56.86
+     60.14,
+     70.71
     ],
     "context": false
    },
    "Blog NL": {
     "klikken_7d": 37,
-    "vertoningen_7d": 3590,
-    "trend_pct": 13,
+    "vertoningen_7d": 3585,
+    "trend_pct": 9,
     "reeks_90d": [
      0.0,
-     0.0,
-     0.33,
+     0.5,
+     0.67,
      0.5,
      0.4,
-     0.33,
-     0.57,
+     0.67,
      0.86,
      1.0,
      0.86,
@@ -280,22 +279,22 @@
      5.43,
      5.29,
      5.57,
+     5.43,
      5.29
     ],
     "context": false
    },
    "Hoofdsite": {
-    "klikken_7d": 82,
-    "vertoningen_7d": 3890,
-    "trend_pct": -37,
+    "klikken_7d": 90,
+    "vertoningen_7d": 4267,
+    "trend_pct": -32,
     "reeks_90d": [
-     15.0,
-     22.5,
-     27.0,
-     22.5,
-     18.0,
-     15.5,
-     16.71,
+     30.0,
+     33.0,
+     25.0,
+     18.75,
+     15.6,
+     17.0,
      17.57,
      15.0,
      10.57,
@@ -378,61 +377,62 @@
      14.0,
      13.0,
      12.57,
-     11.71
+     11.71,
+     12.86
     ],
     "context": true
    }
   },
   "top": [
    {
-    "pad": "/en/the-male-sex-robots-are-coming-would-you-make-room-in-your-bed-for-a-bot-with-a-bionic-penis/",
-    "klikken": 40,
-    "vertoningen": 668
+    "pad": "/en/the-future-of-public-speaking-trends-and-technologies-for-presenters/",
+    "klikken": 82,
+    "vertoningen": 411
    },
    {
-    "pad": "/en/the-future-of-public-speaking-trends-and-technologies-for-presenters/",
-    "klikken": 33,
-    "vertoningen": 375
+    "pad": "/en/the-male-sex-robots-are-coming-would-you-make-room-in-your-bed-for-a-bot-with-a-bionic-penis/",
+    "klikken": 43,
+    "vertoningen": 733
    },
    {
     "pad": "/en/top-10-exoskeletons-that-bring-the-world-closer-to-superhuman-powers/",
     "klikken": 23,
-    "vertoningen": 1555
-   },
-   {
-    "pad": "/en/human-microchipping-the-benefits-and-downsides/",
-    "klikken": 20,
-    "vertoningen": 1968
+    "vertoningen": 1812
    },
    {
     "pad": "/en/a-robot-in-every-home-the-coming-domestic-robotics-revolution/",
-    "klikken": 19,
-    "vertoningen": 1726
+    "klikken": 21,
+    "vertoningen": 1922
    },
    {
-    "pad": "/en/ai-gone-wrong-seven-unsettling-examples-that-show-how-ai-is-far-from-perfect/",
-    "klikken": 14,
-    "vertoningen": 469
+    "pad": "/en/human-microchipping-the-benefits-and-downsides/",
+    "klikken": 21,
+    "vertoningen": 2079
    },
    {
     "pad": "/en/sexbots-love-them-or-hate-them-they-are-coming/",
-    "klikken": 14,
-    "vertoningen": 296
+    "klikken": 17,
+    "vertoningen": 325
    },
    {
-    "pad": "/en/top-10-phenomenal-smart-cities-of-the-future/",
-    "klikken": 13,
-    "vertoningen": 1340
+    "pad": "/en/ai-gone-wrong-seven-unsettling-examples-that-show-how-ai-is-far-from-perfect/",
+    "klikken": 16,
+    "vertoningen": 515
    },
    {
     "pad": "/en/6-innovations-that-will-help-predict-earthquakes-and-improve-rescue-operations/",
-    "klikken": 12,
-    "vertoningen": 627
+    "klikken": 15,
+    "vertoningen": 724
    },
    {
-    "pad": "/en/ai-bloopers-artificial-intelligences-most-memorable-mistakes/",
-    "klikken": 12,
-    "vertoningen": 232
+    "pad": "/en/top-10-phenomenal-smart-cities-of-the-future/",
+    "klikken": 14,
+    "vertoningen": 1456
+   },
+   {
+    "pad": "/en/six-ai-accidents-you-never-heard-of-but-need-to-know-about/",
+    "klikken": 9,
+    "vertoningen": 279
    }
   ],
   "kosten_status": "geen extra externe kosten (bestaande abonnementen niet meegeteld)"
@@ -471,9 +471,9 @@
    ]
   },
   "chatgpt": {
-   "datum": "2026-11-23",
-   "genoemd": 27,
-   "geciteerd": 25,
+   "datum": "2026-11-30",
+   "genoemd": 23,
+   "geciteerd": 21,
    "antwoorden": 45,
    "vragen": 15
   },
@@ -488,12 +488,12 @@
   "domeinen": [
    "richardvanhooijdonk.com",
    "jarnoduursma.nl",
-   "remygieling.nl",
-   "deborahnas.com",
-   "sprekershuys.nl",
    "hetsprekersburo.nl",
-   "bakas.nl",
-   "studiozeitgeist.eu"
+   "deborahnas.com",
+   "mennolanting.nl",
+   "jimstolze.nl",
+   "remygieling.nl",
+   "koenkas.com"
   ],
   "kosten_status": "geen extra externe kosten (meting via bestaand ChatGPT-abonnement)"
  },
@@ -503,22 +503,22 @@
    "lopend": 6,
    "wacht": 5
   },
-  "resultaat_status": "Geen campagnes actief. Eerste zoekcampagne pas na meting (S1), uitgavenstop (S2), akkoordcontrole (S3) en akkoord Richard.",
-  "kosten_status": "geen budget goedgekeurd"
+  "resultaat_status": "2 campagnes actief sinds 30-11",
+  "kosten_status": "binnen"
  },
  "bronnen": [
   {
    "naam": "Search Console prestaties",
    "eigenaar": "SEO/GEO",
    "ritme": "dagelijks, laatste 2 dagen voorlopig",
-   "datum": "2026-11-29",
+   "datum": "2026-11-30",
    "status": "ok"
   },
   {
    "naam": "ChatGPT koopvragen",
    "eigenaar": "SEO/GEO",
    "ritme": "wekelijks, maandag",
-   "datum": "2026-11-23",
+   "datum": "2026-11-30",
    "status": "ok"
   },
   {
@@ -539,15 +539,15 @@
    "naam": "GA4 blog (klik naar lezing nog niet gemeten)",
    "eigenaar": "SEO/GEO",
    "ritme": "dagelijks",
-   "datum": "2026-11-29",
+   "datum": "2026-11-30",
    "status": "ok"
   },
   {
    "naam": "SEA-export (sea-publiek.json)",
    "eigenaar": "SEA",
    "ritme": "wekelijks, maandag",
-   "datum": "2026-11-30",
-   "status": "geen_campagnes"
+   "datum": "2026-12-01",
+   "status": "ontbreekt"
   }
  ]
 }
