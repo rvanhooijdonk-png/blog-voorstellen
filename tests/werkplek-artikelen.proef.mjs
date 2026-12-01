@@ -5,7 +5,8 @@ import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'
 const W = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 // sjabloon = cf030d2 plus de ene gedragsregel van 01-12 (TOEZICHT(4) OW-125919): 'Schrijven' met een localhost-werkplek opent top-level
 const orig = execFileSync('git', ['-C', W, 'show', 'cf030d2:werkplek-artikelen/index.html']).toString()
-  .replace("function stap(s){const i=ORDE.indexOf(cur.stap);", "function lokaal(u){try{const x=new URL(u);return x.protocol==='http:'&&(x.hostname==='127.0.0.1'||x.hostname==='localhost')&&!x.username&&!x.password;}catch(e){return false;}}\nfunction stap(s){if(s==='schrijven'&&lokaal(cur.schrijven||'')){location.href=cur.schrijven;return;}const i=ORDE.indexOf(cur.stap);");
+  .replace("function stap(s){const i=ORDE.indexOf(cur.stap);", "function lokaal(u){try{const x=new URL(u);return x.protocol==='http:'&&(x.hostname==='127.0.0.1'||x.hostname==='localhost')&&!x.username&&!x.password;}catch(e){return false;}}\nfunction stap(s){if(s==='schrijven'&&lokaal(cur.schrijven||'')){location.href=cur.schrijven;return;}const i=ORDE.indexOf(cur.stap);")
+  .replace("zie('artikel');stap(cur.stap);}", "zie('artikel');stap(cur.stap==='schrijven'&&lokaal(cur.schrijven||'')?'opzet':cur.stap);}");
 const kaarten = JSON.parse(fs.readFileSync(path.join(W, 'werkplek-artikelen/kaarten.json'), 'utf8')).map(k => k.k === 'trends' ? { ...k, schrijven: '../ai-trends-2027/artikel/' } : k);
 function draai(opzet) {
   const r = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-')); const o = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-o-'));
