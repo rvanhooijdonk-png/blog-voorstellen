@@ -279,7 +279,10 @@ Verwacht: `DATA: <n> bestanden = DATA-TERUG.sha256 (slot DATA-TERUG: aantal en i
 - een ontbrekende datamap;
 - een lege lijst (ook `/dev/null`);
 - een lijst zonder slotregel of met een slotregel die niet klopt (afgekort);
-- een ontbrekend, extra of gewijzigd bestand.
+- een ontbrekend, extra of gewijzigd bestand;
+- 0 bruikbare bestanden: alleen verborgen bestanden (`.DS_Store`, `.lock-*`), `__pycache__` of `*.pyc`. Op de AX42 weigert `terugzet` zo'n staat al vóór het stoppen.
+
+De controle zelf is `teruglevering.py`. Dat is een byte-gelijke kopie van `ax42-gedeeld/teruglevering.py`; ax42-8812 en ax42-toezicht gebruiken dezelfde controle. Het bestand staat in `PAKKET.sha256` en gaat mee in `pakket/`.
 
 Start de Mac-studio dan niet. Alleen bij GROEN start de Mac-studio op die staat: `server.py --data <die map>`. De Mac-stack blijft tot 10-12 startklaar en wordt niet gewist.
 

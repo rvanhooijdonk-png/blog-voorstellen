@@ -9,11 +9,16 @@ alleen /srv/studio/data back-upt. Alleen standaardbibliotheek; draai met python3
             (of met --data-bestaand: alleen de vorm, voor een draaiende werkplek); nergens code in data en geen data in code.
   lijst     sha256-lijst van een map, zonder WEG, met een slotregel (aantal + inhoud-sha) tegen een afgekorte lijst. Voor de terugweg:
             DATA-TERUG.sha256 van /srv/studio/data/werkplek/boven en SEO-TERUG.sha256 van /srv/studio/data/werkplek/seo-inbox.
+            ax42-gedeeld: de lijst wordt eerst naast het doel geschreven en met teruglevering.controleer tegen de map getoetst; een
+            ontbrekende map of minder dan --minimaal (standaard 1) bruikbare bestanden is ROOD en er wordt niets geschreven. Alleen de
+            SEO-inbox mag leeg zijn (--minimaal 0; dan staat '0 bestanden' expliciet in de slotregel).
   terug     (Mac) teruggekomen data in de rij-artikelen-boom zetten; huidige databestanden eerst opzij (niets gewist). Standaard droog.
             fix1 (Astra P1): eerst alles toetsen, dan pas iets verplaatsen: datamap met trends-v2b/, lijst met kloppende slotregel, de
             kernbestanden, lijst = map (geen bestand te veel of te weinig) en elke sha. Daarna de SEO-berichten van de AX42 in de
             Mac-inbox (SEO_INBOX uit werkplek-code.conf, anders ~/Developer/blog-seo-geo/berichten): alleen nieuwe berichten erbij, een
             bestaand bericht nooit overschreven (zelfde naam, andere inhoud = ROOD).
+            De terugleveringscontrole (map + lijst) is teruglevering.controleer: de gedeelde controle uit ax42-gedeeld, als byte-gelijke
+            kopie in dit pakket (ook gebruikt door ax42-8830 en ax42-toezicht).
 
 Indeling (regels in deze volgorde, pad relatief t.o.v. de rij-artikelen-wortel):
   WEG   niet verhuizen: __pycache__/, .pytest_cache/, *.pyc, .DS_Store, elke .werkplek-sessies (sessies NIET: runtime, de server
@@ -34,6 +39,9 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import teruglevering  # noqa: E402  gedeelde terugleveringscontrole (ax42-gedeeld/teruglevering.py; byte-gelijke kopie in dit pakket)
 
 STAND = "498ed08d"
 MAKERS = ("social-linkedin", "infographic", "keynote-dias", "explainer", "ebook")  # = PROEF_TOEGESTAAN in werkplek_server.py
@@ -63,38 +71,9 @@ def schrijf_lijst(p: Path, lijst: dict, slot: bool = False):
     tmp = p.with_name(p.name + ".tmp")
     tekst = "".join(f"{s}  {n}\n" for n, s in sorted(lijst.items()))
     if slot:  # fix1: een afgekorte of lege lijst valt op bij 'terug' (aantal en sha van alle regels erboven)
-        tekst += f"# slot: {len(lijst)} bestanden, inhoud-sha256 {hashlib.sha256(tekst.encode()).hexdigest()}\n"
+        tekst += teruglevering.slot_regel("", tekst)
     tmp.write_text(tekst, encoding="utf-8")
     os.replace(tmp, p)
-
-
-def lees_terug(p: Path):
-    """Een lijst van 'lijst' met slotregel; geeft (lijst, fouten). Zonder (kloppende) slotregel is de lijst niet bruikbaar."""
-    try:
-        regels = p.read_text(encoding="utf-8").splitlines(keepends=True)
-    except (OSError, UnicodeDecodeError) as e:
-        return {}, [f"lijst niet leesbaar: {p} ({e})"]
-    if not regels or not regels[-1].startswith("# slot: "):
-        return {}, [f"lijst zonder slotregel (afgekort of niet door 'indeling.py lijst' gemaakt): {p}"]
-    romp = "".join(regels[:-1])
-    try:
-        lijst = lees_lijst_tekst(romp)
-    except ValueError:
-        return {}, [f"lijst heeft een regel zonder '<sha256>  <pad>': {p}"]
-    verwacht = f"# slot: {len(lijst)} bestanden, inhoud-sha256 {hashlib.sha256(romp.encode()).hexdigest()}"
-    if regels[-1].rstrip("\n") != verwacht or len(lijst) != len(regels) - 1:
-        return {}, [f"slotregel klopt niet met de lijst (afgekort of gewijzigd): {p}"]
-    return lijst, []
-
-
-def lees_lijst_tekst(tekst: str) -> dict:
-    uit = {}
-    for regel in tekst.splitlines():
-        s, naam = regel.split("  ", 1)
-        if len(s) != 64:
-            raise ValueError(regel)
-        uit[naam] = s
-    return uit
 
 
 def manifest(p: Path) -> dict:
@@ -288,12 +267,28 @@ def map_lijst(map_: Path) -> dict:
             if p.is_file() and not p.is_symlink() and soort(rel, {}) != "WEG"}
 
 
+def is_weg(rel: str) -> bool:
+    """Sessies, sloten, __pycache__, *.pyc en .DS_Store: gaan niet mee terug en tellen niet als bruikbaar bestand."""
+    return soort(rel, {}) == "WEG"
+
+
 def lijst(a) -> int:
-    if not Path(a.map).is_dir():
+    """ax42-gedeeld: eerst naast het doel schrijven, dan met de gedeelde controle toetsen; bij ROOD wordt er niets geschreven."""
+    map_, doel = Path(a.map), Path(a.uit)
+    if not map_.is_dir():
         print(f"ROOD map ontbreekt: {a.map}")
         return 1
-    schrijf_lijst(Path(a.uit), map_lijst(Path(a.map)), slot=True)
-    print(f"LIJST {a.uit}: {len(lees_lijst(Path(a.uit)))} bestanden")
+    tmp = doel.with_name(f".{doel.name}.nieuw-{os.getpid()}")
+    schrijf_lijst(tmp, map_lijst(map_), slot=True)
+    u = teruglevering.controleer(map_, tmp, a.minimaal, slot=("",), negeer=is_weg, onbruikbaar=is_weg)
+    if not u.groen:
+        tmp.unlink()
+        for f in u.fouten[:20]:
+            print("ROOD", f)
+        print(f"LIJST ROOD: {doel} niet geschreven (een lege teruglevering is niet bruikbaar)")
+        return 1
+    os.replace(tmp, doel)
+    print(f"LIJST {a.uit}: {len(u.lijst)} bestanden")
     return 0
 
 
@@ -305,19 +300,11 @@ def mac_seo_inbox(rij: Path) -> Path:
     return Path(waarden[0]) if waarden else Path.home() / "Developer" / "blog-seo-geo" / "berichten"
 
 
-def toets_teruglevering(map_: Path, lijst_pad: Path, wat: str):
-    """Volledigheid van een teruglevering: lijst met slotregel, elk bestand aanwezig met de juiste sha, geen bestand te veel."""
-    if not map_.is_dir():
-        return {}, [f"{wat}: teruggekomen map ontbreekt: {map_}"]
-    lijst_, fout = lees_terug(lijst_pad)
-    if fout:
-        return {}, [f"{wat}: {f}" for f in fout]
-    aanwezig = map_lijst(map_)
-    fout += [f"{wat}: symlink in de teruggekomen map: {r}" for r, p in inhoud(map_).items() if p.is_symlink()]
-    fout += [f"{wat}: teruggekomen bestand ontbreekt: {r}" for r in sorted(set(lijst_) - set(aanwezig))]
-    fout += [f"{wat}: teruggekomen bestand staat niet in de lijst (afgekorte lijst?): {r}" for r in sorted(set(aanwezig) - set(lijst_))]
-    fout += [f"{wat}: teruggekomen bestand wijkt af van de lijst: {r}" for r in sorted(set(lijst_) & set(aanwezig)) if aanwezig[r] != lijst_[r]]
-    return lijst_, fout
+def toets_teruglevering(map_: Path, lijst_pad: Path, wat: str, minimaal: int = 1):
+    """Volledigheid van een teruglevering (gedeelde controle): lijst met slotregel, elk bestand aanwezig met de juiste sha, geen bestand
+    te veel, en minstens 'minimaal' bruikbare bestanden (WEG telt niet)."""
+    u = teruglevering.controleer(map_, lijst_pad, minimaal, slot=("",), negeer=is_weg, onbruikbaar=is_weg)
+    return u.lijst, [f"{wat}: {f}" for f in u.fouten]
 
 
 def terug(a) -> int:
@@ -330,12 +317,10 @@ def terug(a) -> int:
         fout.append(f"teruggekomen datamap heeft geen trends-v2b/: {data}")
     terug_lijst, f = toets_teruglevering(data, Path(a.lijst), "data")
     fout += f
-    if not f and not terug_lijst:
-        fout.append("teruggekomen datalijst is leeg")
     fout += [f"teruggekomen lijst bevat {r} ({soort(r, man)})" for r in terug_lijst if soort(r, man) != "DATA"]
     fout += [f"kernbestand ontbreekt in de teruglevering: {k}" for k in KERN if not f and k not in terug_lijst]
     inbox = Path(a.seo_inbox) if a.seo_inbox else mac_seo_inbox(rij)
-    seo_lijst, f = toets_teruglevering(Path(a.seo_data), Path(a.seo_lijst), "seo")
+    seo_lijst, f = toets_teruglevering(Path(a.seo_data), Path(a.seo_lijst), "seo", minimaal=0)  # de SEO-inbox mag leeg zijn
     fout += f
     if not inbox.is_dir():
         fout.append(f"SEO-inbox op de Mac ontbreekt: {inbox}")
@@ -408,6 +393,7 @@ def main(argv=None) -> int:
     l_ = sub.add_parser("lijst")
     l_.add_argument("--map", required=True)
     l_.add_argument("--uit", required=True)
+    l_.add_argument("--minimaal", type=int, default=1, help="minimaal aantal bruikbare bestanden (standaard 1; 0 alleen voor de SEO-inbox)")
     t = sub.add_parser("terug")
     t.add_argument("--rij", required=True, help="rij-artikelen-wortel op de Mac")
     t.add_argument("--data", required=True, help="teruggekomen datamap (inhoud van /srv/studio/data/werkplek/boven)")

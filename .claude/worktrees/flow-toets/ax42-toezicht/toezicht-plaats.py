@@ -10,6 +10,8 @@
 Regels (EISEN VERHUIS 02-12): --echt alleen buiten 04:00-08:30 (Europe/Amsterdam); sha256 van elk pakketbestand
 tegen SHA256SUMS vóór elke stap; schrijven via tmp + mv; bij overschrijven eerst een reserve; elke root-actie via
 'sudo -n' (nooit interactief); er wordt geen geheim gelezen, geprint of als argument doorgegeven (alleen stat).
+De sha-controle van het pakket en de controle vóór terugzet zijn teruglevering.controleer (ax42-gedeeld, byte-gelijke kopie in dit
+pakket): een leeg, ontbrekend of onbruikbaar manifest (niets terug te zetten) is STOP, en dan blijven timers en diensten zoals ze zijn.
 Proefhaken: TOEZICHT_TEST_WORTEL (alle doelpaden onder deze map, zonder sudo en chown), TOEZICHT_TEST_SYSTEMCTL,
 TOEZICHT_NU, TOEZICHT_TEST_GH. Op de AX42 worden ze niet gezet.
 """
@@ -32,6 +34,9 @@ except Exception:  # pragma: no cover
     TZ = None
 
 PAKKET = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, PAKKET)
+import teruglevering  # noqa: E402  gedeelde terugleveringscontrole (ax42-gedeeld/teruglevering.py; byte-gelijke kopie in dit pakket)
+
 SUDO = ['sudo', '-n']
 TIMERS = ['toezicht-ronde.timer', 'toezicht-uur.timer', 'toezicht-dag.timer', 'toezicht-stil.timer']
 DIENSTEN = ['toezicht-ronde.service', 'toezicht-uur.service', 'toezicht-dag.service', 'toezicht-stil.service']
@@ -109,28 +114,11 @@ class Uitvoer:
 
 
 def controleer_shas():
-    lijst = os.path.join(PAKKET, 'SHA256SUMS')
-    if not os.path.exists(lijst):
-        raise Stop('SHA256SUMS ontbreekt in het pakket')
-    gezien = set()
-    with open(lijst, encoding='utf-8') as f:
-        for r in f:
-            r = r.strip()
-            if not r:
-                continue
-            h, naam = r.split(None, 1)
-            naam = naam.lstrip('*')
-            p = os.path.join(PAKKET, naam)
-            if not os.path.isfile(p):
-                raise Stop(f'sha256: bestand ontbreekt: {naam}')
-            if sha(p) != h:
-                raise Stop(f'sha256 klopt niet: {naam}')
-            gezien.add(naam)
-    nodig = {b for b, _, _ in CODE + UNITS} | set(RULESETS) | {os.path.basename(__file__)}
-    mist = sorted(nodig - gezien)
-    if mist:
-        raise Stop(f'niet gedekt door SHA256SUMS: {", ".join(mist)}')
-    print(f'OK sha256: {len(gezien)} bestanden kloppen met SHA256SUMS')
+    nodig = {b for b, _, _ in CODE + UNITS} | set(RULESETS) | {os.path.basename(__file__), 'teruglevering.py'}
+    u = teruglevering.controleer(PAKKET, os.path.join(PAKKET, 'SHA256SUMS'), 1, extra_mag=True, verplicht=nodig)
+    if not u.groen:
+        raise Stop('SHA256SUMS: ' + '; '.join(u.fouten[:5]))
+    print(f'OK sha256: {len(u.lijst)} bestanden kloppen met SHA256SUMS')
 
 
 def stat_eigenaar(p):
@@ -292,7 +280,17 @@ def cmd_terugzet(a):
         mp = kand[-1]
     with open(mp, encoding='utf-8') as f:
         m = json.load(f)
-    print(f'terugzetten van {p_kort(mp)} ({m["soort"]}, {len(m["bestanden"])} bestanden)')
+    print(f'terugzetten van {p_kort(mp)} ({m.get("soort")}, {len(m.get("bestanden") or [])} bestanden)')
+    # ax42-gedeeld: eerst toetsen wat er terug te zetten is (reserves en nieuw geplaatste bestanden); leeg = STOP, niets uitgezet
+    terug = {}
+    for b in m.get('bestanden') or []:
+        if b.get('reserve'):
+            terug[b['reserve'].lstrip('/')] = None
+        elif b.get('nieuw') and os.path.exists(doel(b['doel'])):
+            terug[b['doel'].lstrip('/')] = None
+    tl = teruglevering.controleer(doel('/'), terug, 1, extra_mag=True)
+    if not tl.groen:
+        raise Stop(f'{p_kort(mp)}: niets bruikbaars terug te zetten ({"; ".join(tl.fouten[:3])}); timers en diensten blijven zoals ze zijn')
     st = stempel()
     if m['soort'] == 'installeer':
         u.doe(sudo() + systemctl() + ['disable', '--now'] + TIMERS)

@@ -17,6 +17,7 @@ Elke root-actie loopt via `sudo -n`. Er is geen interactieve stap en geen wachtw
 | `github/ruleset-*.json` | GitHub (stap 10, Richard) | drie rulesets: de deploy key kan alleen naar de dagtak schrijven, niet naar een andere tak of tag, en de dagtak niet wissen of forceren (fix1) |
 | `sjablonen/*.sjabloon` | (alleen voorbeeld) | sleutelnamen zonder waarden |
 | `toezicht-plaats.py` | blijft in de pakketmap | installeer, terugzet, tak-check en tak-weigerproef; droog tenzij `--echt` |
+| `teruglevering.py` | blijft in de pakketmap | de gedeelde terugleveringscontrole (byte-gelijk aan `ax42-gedeeld/teruglevering.py`, ook in ax42-8812 en ax42-8830): de sha-controle van het pakket en de controle vóór `terugzet` (niets terug te zetten = STOP, timers blijven aan) |
 | `SHA256SUMS` | blijft in de pakketmap | sha256 van alle bovenstaande bestanden |
 
 De diensten ronde, uur en dag draaien als **gebruiker toezicht**, nooit als root. De stil-dienst draait als eigen `DynamicUser`: niet root, en ook niet toezicht, zodat een kapotte TOEZICHT-installatie de bewaking niet meesleept. Alle diensten hebben:

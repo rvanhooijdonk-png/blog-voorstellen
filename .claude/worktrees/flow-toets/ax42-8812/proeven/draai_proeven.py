@@ -5,7 +5,7 @@
   python3 -I proeven/draai_proeven.py --proef indeling  één proef (herhaalbaar)
 
 Proeven: syntaxis, unit, droog, indeling, start, rookproef-http, rookproef-browser, terugzet en (fix1) terug-afgekort, terug-seo,
-node-runtime. Elke proef schrijft proeven/<naam>.log; dat log noemt de proefnaam en eindigt op 'exitcode: <n>'.
+node-runtime, en (ax42-gedeeld) lege-teruglevering. Elke proef schrijft proeven/<naam>.log; dat log noemt de proefnaam en eindigt op 'exitcode: <n>'.
 Rood-vóór (fix1): --pakket <map> toetst een ander pakket (proeven/voor-fix1 = de stand vóór fix1) met deze proeven; --logmap en
 --voorvoegsel zetten de logs daarvan apart (bv. proeven/roodvoor-terug-seo.log); --zonder-node start de proefserver zoals vóór fix1
 (PATH /usr/bin:/bin, zonder node). Een traceback in de serveruitvoer is ROOD (fix1, Astra P2). Elke proef bouwt zijn eigen fixture in TMPDIR (ax42-<naam>-*): een APFS-kloon
@@ -597,7 +597,8 @@ def seo_args(log, tmp: Path, berichten=None, mac=None):
         (ax42 / naam).write_text(tekst, encoding="utf-8")
     for naam, tekst in (mac or {}).items():
         (inbox / naam).write_text(tekst, encoding="utf-8")
-    draai(log, [sys.executable, "-I", PAKKET / "indeling.py", "lijst", "--map", ax42, "--uit", ax42.with_suffix(".sha256")], toon=False)
+    draai(log, [sys.executable, "-I", PAKKET / "indeling.py", "lijst", "--map", ax42, "--uit", ax42.with_suffix(".sha256"),
+                *(["--minimaal", "0"] if kent_minimaal() else [])], toon=False)  # de SEO-inbox mag leeg zijn
     return ["--seo-data", ax42, "--seo-lijst", ax42.with_suffix(".sha256"), "--seo-inbox", inbox]
 
 
@@ -627,6 +628,10 @@ def terug_omgeving(log, tmp: Path):
 
 def kent_seo():
     return "--seo-lijst" in (PAKKET / "indeling.py").read_text()
+
+
+def kent_minimaal():
+    return "--minimaal" in (PAKKET / "indeling.py").read_text()
 
 
 def proef_terug_afgekort(log):
@@ -780,9 +785,55 @@ def proef_node_runtime(log):
         leeg_weg(tmp)
 
 
+def proef_lege_teruglevering(log):
+    """ax42-gedeeld (TOEZICHT 02:3x: 'lege teruglevering krijgt GROEN'): 'lijst' maakt van een lege of onbruikbare datamap geen
+    DATA-TERUG.sha256 meer (exit 1, niets geschreven), zodat terugzet-ax42-8812.sh niet op een lege teruglevering TERUGZET GROEN zegt.
+    Rood vóór deze taak: --pakket ../ax42-gedeeld/voor-taak/ax42-8812 --voorvoegsel roodvoor-gedeeld-."""
+    tmp = tmpmap("lege-teruglevering")
+    try:
+        ind = [sys.executable, "-I", PAKKET / "indeling.py"]
+        leeg = tmp / "boven-leeg"
+        (leeg / "trends-v2b").mkdir(parents=True)
+        onb = tmp / "boven-onbruikbaar"   # alleen wat 'lijst' zelf al weglaat: sessies, sloten, __pycache__, .DS_Store
+        for n in ("trends-v2b/.werkplek-sessies", "trends-v2b/.lock-stand", "trends-v2b/__pycache__/x.cpython-312.pyc", ".DS_Store"):
+            (onb / n).parent.mkdir(parents=True, exist_ok=True)
+            (onb / n).write_text("x\n")
+        for naam, map_ in (("lege datamap (alleen trends-v2b/)", leeg), ("datamap met 0 bruikbare bestanden", onb),
+                           ("ontbrekende datamap", tmp / "bestaat-niet")):
+            doel = tmp / f"DATA-TERUG-{map_.name}.sha256"
+            rc, out = draai(log, [*ind, "lijst", "--map", map_, "--uit", doel])
+            log.eis(f"lijst op {naam} -> exit 1, geen DATA-TERUG.sha256 geschreven", rc == 1 and not doel.exists()
+                    and not list(tmp.glob(f".{doel.name}*")), f"exit {rc}, geschreven: {doel.exists()}")
+        # de Mac-kant weigerde een lege teruglevering al (fix1); blijft zo
+        lijst0 = tmp / "nul.sha256"
+        lijst0.write_text("# slot: 0 bestanden, inhoud-sha256 " + hashlib.sha256(b"").hexdigest() + "\n")
+        rc, out = draai(log, [*ind, "terug", "--rij", tmp / "rij-leeg", "--data", leeg, "--lijst", lijst0, "--seo-data", leeg,
+                              "--seo-lijst", lijst0, "--seo-inbox", leeg, "--manifest", MANIFEST], toon=False)
+        log.eis("terug met een lege datalijst (slot '0 bestanden') -> TERUG ROOD", rc == 1 and "TERUG ROOD" in out, f"exit {rc}")
+        # gevuld: GROEN, en de SEO-inbox mag expliciet leeg zijn
+        vol = tmp / "boven-vol"
+        (vol / "trends-v2b").mkdir(parents=True)
+        (vol / "trends-v2b/werkplek-stand.json").write_text('{"_rev": 3}')
+        (vol / "trends-v2b/.werkplek-sessies").write_text("sessie\n")
+        rc, out = draai(log, [*ind, "lijst", "--map", vol, "--uit", tmp / "vol.sha256"])
+        log.eis("lijst op een gevulde datamap -> exit 0, 1 bestand, zonder sessies", rc == 0 and (tmp / "vol.sha256").is_file()
+                and "LIJST" in out and ": 1 bestanden" in out and ".werkplek-sessies" not in (tmp / "vol.sha256").read_text())
+        seo = tmp / "seo-leeg"
+        seo.mkdir()
+        rc, out = draai(log, [*ind, "lijst", "--map", seo, "--uit", tmp / "SEO-TERUG.sha256", "--minimaal", "0"])
+        log.eis("lijst op een lege SEO-inbox met --minimaal 0 -> exit 0, slotregel '0 bestanden'", rc == 0
+                and (tmp / "SEO-TERUG.sha256").read_text().startswith("# slot: 0 bestanden"))
+        tz = (PAKKET / "terugzet-ax42-8812.sh").read_text()
+        log.eis("terugzet: alleen de SEO-lijst met --minimaal 0, de DATA-TERUG-lijst met de standaard (minimaal 1)",
+                '--uit "$OVERDRACHT/SEO-TERUG.sha256" --minimaal 0' in tz and '--uit "$OVERDRACHT/DATA-TERUG.sha256" ||' in tz)
+    finally:
+        leeg_weg(tmp)
+
+
 PROEFLIJST = {"syntaxis": proef_syntaxis, "unit": proef_unit, "droog": proef_droog, "indeling": proef_indeling, "start": proef_start,
               "rookproef-http": proef_rookproef_http, "rookproef-browser": proef_rookproef_browser, "terugzet": proef_terugzet,
-              "terug-afgekort": proef_terug_afgekort, "terug-seo": proef_terug_seo, "node-runtime": proef_node_runtime}
+              "terug-afgekort": proef_terug_afgekort, "terug-seo": proef_terug_seo, "node-runtime": proef_node_runtime,
+              "lege-teruglevering": proef_lege_teruglevering}
 
 
 def main():

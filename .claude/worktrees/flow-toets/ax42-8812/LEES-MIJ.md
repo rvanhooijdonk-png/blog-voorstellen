@@ -290,7 +290,7 @@ Verwacht `TERUGZET GROEN`. Dat betekent:
 - dienst en mount staan op disabled;
 - 8812 is vrij en er draait geen werkplekproces;
 - de units staan opzij in `opzij-<tijd>/`;
-- `/srv/studio/tmp/overdracht/DATA-TERUG.sha256` en `/srv/studio/tmp/overdracht/SEO-TERUG.sha256` zijn gemaakt. Beide eindigen op een slotregel (`# slot: <n> bestanden, inhoud-sha256 …`).
+- `/srv/studio/tmp/overdracht/DATA-TERUG.sha256` en `/srv/studio/tmp/overdracht/SEO-TERUG.sha256` zijn gemaakt. Beide eindigen op een slotregel (`# slot: <n> bestanden, inhoud-sha256 …`). Een lege of onbruikbare `boven/` (0 bruikbare bestanden) geeft geen lijst maar ROOD (`teruglevering.py`, de gedeelde controle uit ax42-gedeeld); alleen de SEO-inbox mag leeg zijn (`--minimaal 0`).
 
 **b. VERHUIS:** breng via de bestaande route vier delen naar de Mac, bijvoorbeeld naar `~/toezicht-gereedschap/verhuis-8812/terug-<tijd>/`:
 - `/srv/studio/data/werkplek/boven/` naar `terug-<tijd>/boven/`;

@@ -1,0 +1,432 @@
+--- a/ax42-8830/indeling-8830.py
++++ b/ax42-8830/indeling-8830.py
+@@ -20,6 +20,8 @@
+   een kloppende slotregel ('# slot DATA: …' of '# slot DATA-TERUG: <n> bestanden, inhoud-sha256 <sha van alle regels erboven>').
+   Een lege lijst (/dev/null), een lijst zonder slot of een afgekorte lijst is ROOD; een DATA-TERUG-lijst moet minstens 1 bestand
+   hebben. Alleen de heenweg mag 0 bestanden hebben (de studio begint op de AX42 leeg), en dan staat dat expliciet in de slotregel.
++  ax42-gedeeld: de datacontrole is teruglevering.controleer (byte-gelijke kopie in dit pakket, ook voor ax42-8812 en ax42-toezicht);
++  een DATA-TERUG met 0 bruikbare bestanden (alleen verborgen bestanden, __pycache__ of *.pyc) is ook ROOD.
+ datalijst (AX42, terugzetten): een DATA-TERUG.sha256 (met slotregel) van de staat, via tmp + mv; bestaat het doel al, dan eerst
+   een reserve. Een ontbrekende of lege staat is ROOD (er wordt dan niets geschreven).
+ Standaard DROOG; --echt schrijft, en alleen buiten 04:00-08:30 (Europe/Amsterdam). Exit 0 = GROEN, 1 = ROOD, 2 = verkeerd gebruik.
+@@ -34,6 +36,9 @@
+ from pathlib import Path
+ 
+ HIER = Path(__file__).resolve().parent
++sys.path.insert(0, str(HIER))
++import teruglevering  # noqa: E402  gedeelde terugleveringscontrole (ax42-gedeeld/teruglevering.py; byte-gelijke kopie in dit pakket)
++
+ CODE_REGELS = (
+     ('server.py', None), ('import.py', None),
+     ('studio', '*.py'), ('web', '*.html'), ('web', '*.js'), ('web', '*.css'),
+@@ -44,6 +49,8 @@
+ WEG = {'__pycache__', '.DS_Store', '.pytest_cache'}
+ CODE_EXT = {'.py', '.js', '.mjs', '.cjs', '.css', '.html', '.sh', '.zsh'}
+ VENSTER = ((4, 0), (8, 30))                         # --echt geweigerd van 04:00 tot 08:30 (Europe/Amsterdam)
++SOORTEN = ('DATA', 'DATA-TERUG')                    # slotregels van de DATA-lijsten
++MINIMAAL = {'DATA': 0, 'DATA-TERUG': 1}             # alleen de heenweg mag leeg zijn (expliciet '0 bestanden' in de slotregel)
+ 
+ 
+ def sha256(p: Path) -> str:
+@@ -108,35 +115,8 @@
+ def lijst_tekst(map_: Path, paden, soort: str = None) -> str:
+     tekst = ''.join(f'{sha256(map_ / r)}  {r.as_posix()}\n' for r in paden)
+     if soort:  # fix1: slotregel (aantal + inhoud-sha) zodat een lege, afgekorte of losse lijst niet als teruglevering doorgaat
+-        tekst += slot_regel(soort, tekst)
++        tekst += teruglevering.slot_regel(soort, tekst)
+     return tekst
+-
+-
+-def slot_regel(soort: str, romp: str) -> str:
+-    n = sum(1 for r in romp.splitlines() if r.strip())
+-    return f'# slot {soort}: {n} bestanden, inhoud-sha256 {hashlib.sha256(romp.encode()).hexdigest()}\n'
+-
+-
+-def lees_slotlijst(p: Path):
+-    """Een DATA-lijst met slotregel; geeft (soort, lijst). ROOD (SystemExit) zonder kloppende slotregel."""
+-    if not p.is_file():
+-        raise SystemExit(f'ROOD {p}: lijst bestaat niet of is geen gewoon bestand')
+-    tekst = p.read_text(encoding='utf-8')
+-    regels = tekst.splitlines(keepends=True)
+-    while regels and not regels[-1].strip():
+-        regels.pop()
+-    if not regels or not regels[-1].startswith('# slot '):
+-        raise SystemExit(f'ROOD {p}: lijst zonder slotregel (leeg, afgekort of niet door indeling-8830.py gemaakt); niet bruikbaar')
+-    soort = regels[-1][len('# slot '):].partition(':')[0]
+-    romp = ''.join(regels[:-1])
+-    if soort not in ('DATA', 'DATA-TERUG') or regels[-1].rstrip('\n') != slot_regel(soort, romp).rstrip('\n'):
+-        raise SystemExit(f'ROOD {p}: slotregel klopt niet met de lijst (afgekort of gewijzigd); niet bruikbaar')
+-    if any(r.startswith('#') for r in regels[:-1]):
+-        raise SystemExit(f'ROOD {p}: meer dan één slotregel; niet bruikbaar')
+-    lijst = lees_lijst_tekst(romp, p.name)
+-    if soort == 'DATA-TERUG' and not lijst:
+-        raise SystemExit(f'ROOD {p}: lege teruglevering (0 bestanden); niet bruikbaar')
+-    return soort, lijst
+ 
+ 
+ def lees_lijst(p: Path) -> dict:
+@@ -259,7 +239,7 @@
+     schrijf_atomisch(tmp / 'DATA.sha256', data_lijst)
+     # sha na kopie: de kopie moet precies de lijst zijn (zo ziet VERHUIS het ook na de overdracht)
+     rood = controleer_map(tmp / 'code', lees_lijst(tmp / 'CODE.sha256'), 'CODE')
+-    rood += controleer_map(tmp / 'data', lees_slotlijst(tmp / 'DATA.sha256')[1], 'DATA')
++    rood += [f'DATA: {f}' for f in teruglevering.controleer(tmp / 'data', tmp / 'DATA.sha256', MINIMAAL, slot=('DATA',)).fouten]
+     rood += [f'PAKKET: {r}' for r in controleer_map_deel(tmp / 'pakket', lees_lijst(HIER / 'PAKKET.sha256'))]
+     if lijst_tekst(bron, code) != code_lijst:
+         rood.append('CODE: de bron veranderde tijdens het kopiëren')
+@@ -278,15 +258,11 @@
+     if a.code:
+         rood += controleer_map(Path(a.code), lees_lijst(Path(a.lijst)), 'CODE')
+         n_code = len(lees_lijst(Path(a.lijst)))
+-    if a.data:
+-        if not Path(a.data).is_dir():   # fix1: een ontbrekende datamap is nooit GROEN
+-            print(f'ROOD DATA: datamap {a.data} bestaat niet of is geen map')
+-            print('CONTROLE ROOD: 1 bevinding')
+-            return 1
+-        soort, dl = lees_slotlijst(Path(a.data_lijst))
+-        n_data = len(dl)
+-        rood += controleer_map(Path(a.data), dl, 'DATA')
+-        rood += [f'DATA: code in de data: {n}' for n in dl if Path(n).suffix in CODE_EXT]
++    if a.data:  # fix1 + ax42-gedeeld: ontbrekende map, lege/afgekorte lijst of 0 bruikbare bestanden is nooit GROEN
++        u = teruglevering.controleer(Path(a.data), Path(a.data_lijst), MINIMAAL, slot=SOORTEN)
++        soort, n_data = u.soort, len(u.lijst)
++        rood += [f'DATA: {f}' for f in u.fouten]
++        rood += [f'DATA: code in de data: {n}' for n in u.lijst if Path(n).suffix in CODE_EXT]
+     for r in rood[:30]:
+         print(f'ROOD {r}')
+     if rood:
+@@ -306,8 +282,10 @@
+         print(f'ROOD datamap {data} bestaat niet of is geen map; niets geschreven')
+         return 1
+     paden = data_bestanden(data)
+-    if not paden:
+-        print(f'ROOD datamap {data} is leeg: een lege teruglevering is niet bruikbaar; niets geschreven')
++    u = teruglevering.controleer(data, {r.as_posix(): None for r in paden}, MINIMAAL['DATA-TERUG'],
++                                 negeer=lambda rel: verborgen_of_weg(Path(rel)))
++    if not u.groen:
++        print(f'ROOD datamap {data}: {"; ".join(u.fouten[:5])}; een lege teruglevering is niet bruikbaar; niets geschreven')
+         return 1
+     tekst = lijst_tekst(data, paden, 'DATA-TERUG')
+     print(f'DATA: {len(paden)} bestanden in {data}, sha256 {hashlib.sha256(tekst.encode()).hexdigest()[:8]} (lijst)')
+--- a/ax42-8830/LEES-MIJ.md
++++ b/ax42-8830/LEES-MIJ.md
+@@ -279,8 +279,11 @@
+ - een ontbrekende datamap;
+ - een lege lijst (ook `/dev/null`);
+ - een lijst zonder slotregel of met een slotregel die niet klopt (afgekort);
+-- een ontbrekend, extra of gewijzigd bestand.
++- een ontbrekend, extra of gewijzigd bestand;
++- 0 bruikbare bestanden: alleen verborgen bestanden (`.DS_Store`, `.lock-*`), `__pycache__` of `*.pyc`. Op de AX42 weigert `terugzet` zo'n staat al vóór het stoppen.
+ 
++De controle zelf is `teruglevering.py`. Dat is een byte-gelijke kopie van `ax42-gedeeld/teruglevering.py`; ax42-8812 en ax42-toezicht gebruiken dezelfde controle. Het bestand staat in `PAKKET.sha256` en gaat mee in `pakket/`.
++
+ Start de Mac-studio dan niet. Alleen bij GROEN start de Mac-studio op die staat: `server.py --data <die map>`. De Mac-stack blijft tot 10-12 startklaar en wordt niet gewist.
+ 
+ ## Grenzen (eerlijk)
+--- a/ax42-8830/PAKKET.sha256
++++ b/ax42-8830/PAKKET.sha256
+@@ -1,10 +1,11 @@
+-41413c4a03b9f5a71d2803af8d24ebabf55e206ca61d4de34387bb3ce41f6793  LEES-MIJ.md
++49c24d7bbbb3b698e9a8c84599a1eee48f0310f4a23a09035d6ba4b6bc639e98  LEES-MIJ.md
+ b9926632a82a1e4dd6b107c014dad18331910607c9a0c4ef1ef1805781ed7eb5  artikelstudio-8830.env.voorbeeld
+ 94329990ce3028b18c5c078aecc54e39557d9cdc169f1fe7fb99169dc34fe01b  artikelstudio-8830.service
+ a87e315824ee9f66c93ff9de34e55fd514fb98ae36ec0ea2860bbd91a9c244cd  artikelstudio_ax42_start.py
+ cbce3cc0842979569c5a9628674d319996a676784d8b948215949bfb580dfe0b  bron-cbce3cc0/CODE.sha256
+-e87c522e03252edf585855ace1a0fca42f22cfcf532d2e7e138ee1b1209f462f  indeling-8830.py
++eacb039c9e723848a46b742ceee955033d6759b95515dc5c45c067f474f36fe5  indeling-8830.py
+ c0b56634e15ebc402a4bd85d6a13fba4d9b2c4299242eeaaf8a996b77d110048  installeer-ax42-8830.py
+ 7a4bcf5296107f76323411636ceab0fa93609bba9b57f947f68538164cbd3bda  rookproef-8830.py
+-3c975cc77e1e18b3acffaa24c8e78961d314c6776af12b5887908b0fd5a3b246  terugzet-ax42-8830.py
++6e3858f5375a052b93860f2b559b5c6ed832536315b6d36526110c53b982a2da  teruglevering.py
++1a0c05ec5fd98293690deb059f490639490c5be0544872c753aad048a6bbd485  terugzet-ax42-8830.py
+ f6cd307385fa85953c95fe4fc31882aaac3680dffa9033cc74fe08ca9350af34  topics-ax42.zsh
+--- a/ax42-8830/proeven/proef_pakket_8830.py
++++ b/ax42-8830/proeven/proef_pakket_8830.py
+@@ -28,6 +28,12 @@
+              d) volledige teruglevering (3 bestanden) -> terugzet GROEN (stop + disable), Mac-controle GROEN met 3 bestanden
+              plus datalijst op een ontbrekende/lege map -> ROOD, niets geschreven
+              Met --pakket <map> draait dezelfde proef op een ander pakket (bv. de oude stand: rood-voor-bewijs).
++  leeg-terug ax42-gedeeld (TOEZICHT 02:3x: lege teruglevering krijgt GROEN): een teruglevering met 0 BRUIKBARE bestanden is FOUT.
++             a) staat met alleen .DS_Store, __pycache__/*.pyc en een .lock -> terugzet ROOD, dienst NIET gestopt, geen DATA-TERUG
++             b) Mac: map met alleen .DS_Store + kloppende DATA-TERUG-lijst (slot: 1 bestand) -> controleer ROOD
++             c) lege staat en datalijst op een map met alleen .DS_Store -> ROOD (was al goed)
++             d) gevuld (1 echt bestand naast .DS_Store) -> terugzet GROEN en Mac-controle GROEN
++             Rood vóór deze taak: --pakket ../ax42-gedeeld/voor-taak/ax42-8830.
+ Het log noemt de proefnaam en eindigt op 'exitcode: <n>'.
+ """
+ import argparse
+@@ -653,10 +659,48 @@
+     r = draai(ind('controleer', '--data', str(mac / 'artikelstudio'), '--data-lijst', str(mac / 'DATA-TERUG.sha256')), 1,
+               f'c) Mac: volledige lijst, map mist {weg}')
+     eis('CONTROLE GROEN' not in r.stdout, 'c) Mac: geen CONTROLE GROEN (bestand ontbreekt)')
++
++
++def p_leeg_terug(t, bron):
++    onbruikbaar = {'.DS_Store': 'finder\n', '__pycache__/oud.cpython-312.pyc': 'pyc\n', '.lock-studio': '123\n'}
++    zeg('-- a) AX42: staat met 0 bruikbare bestanden')
++    root = nep_ax42(t, 'ax42-onbruikbaar', onbruikbaar)
++    r, aanr = terugzet_uit(root, 'a) terugzet --echt met alleen .DS_Store, __pycache__ en .lock', 1)
++    eis('TERUGZET GROEN' not in r.stdout, 'a) geen TERUGZET GROEN')
++    eis(not any(x.startswith(('systemctl stop', 'systemctl disable')) for x in aanr), 'a) dienst NIET gestopt of uitgezet')
++    eis((root / 'etc/systemd/system/artikelstudio-8830.service').is_file(), 'a) unit staat nog op zijn plaats')
++    eis(not list((root / 'srv/studio/tmp/overdracht').iterdir()), 'a) geen DATA-TERUG geschreven')
++    zeg('-- b) Mac: alleen .DS_Store met een kloppende DATA-TERUG-lijst')
++    mac = t / 'mac-onbruikbaar'
++    (mac / 'artikelstudio').mkdir(parents=True)
++    (mac / 'artikelstudio' / '.DS_Store').write_text('finder\n')
++    romp = f"{hashlib.sha256(b'finder' + bytes([10])).hexdigest()}  .DS_Store\n"
++    (mac / 'DATA-TERUG.sha256').write_text(romp + f'# slot DATA-TERUG: 1 bestanden, inhoud-sha256 {hashlib.sha256(romp.encode()).hexdigest()}\n')
++    r = draai(ind('controleer', '--data', str(mac / 'artikelstudio'), '--data-lijst', str(mac / 'DATA-TERUG.sha256')), 1,
++              'b) Mac: controleer 0 bruikbare bestanden')
++    eis('CONTROLE GROEN' not in r.stdout, 'b) Mac: geen CONTROLE GROEN')
++    zeg('-- c) lege staat en datalijst op alleen .DS_Store (was al goed)')
++    root = nep_ax42(t, 'ax42-leeg', {})
++    r, aanr = terugzet_uit(root, 'c) terugzet --echt met een lege staat', 1)
++    eis(not any(x.startswith(('systemctl stop', 'systemctl disable')) for x in aanr), 'c) dienst NIET gestopt of uitgezet')
++    draai(ind('datalijst', '--data', str(mac / 'artikelstudio'), '--uit', str(t / 'dl' / 'DATA-TERUG.sha256'), '--echt', '--klok', '12:00'),
++          1, 'c) datalijst op een map met alleen .DS_Store')
++    eis(not (t / 'dl' / 'DATA-TERUG.sha256').exists(), 'c) datalijst: niets geschreven')
++    zeg('-- d) gevuld: 1 echt bestand naast .DS_Store')
++    root = nep_ax42(t, 'ax42-gevuld', {'sessies/s1.json': '{"id": "s1"}\n', '.DS_Store': 'finder\n'})
++    r, aanr = terugzet_uit(root, 'd) terugzet --echt met 1 bruikbaar bestand', 0)
++    eis('TERUGZET GROEN' in r.stdout and 'systemctl stop artikelstudio-8830' in aanr, 'd) TERUGZET GROEN, dienst gestopt')
++    lijsten = sorted((root / 'srv/studio/tmp/overdracht').glob('artikelstudio-terug-*/DATA-TERUG.sha256'))
++    eis(len(lijsten) == 1, 'd) precies 1 DATA-TERUG.sha256')
++    if lijsten:
++        r = draai(ind('controleer', '--data', str(root / 'srv/studio/data/artikelstudio'), '--data-lijst', str(lijsten[0])), 0,
++                  'd) Mac: controleer gevulde teruglevering')
++        eis('CONTROLE GROEN' in r.stdout and 'DATA: 2 bestanden' in r.stdout, 'd) Mac: CONTROLE GROEN met DATA: 2 bestanden')
+ 
+ 
+ PROEVEN = {'manifest': p_manifest, 'pakket': p_pakket, 'studio': p_studio, 'codex2': p_codex2, 'jwt': p_jwt, 'configfout': p_configfout,
+-           'py310': p_py310, 'profiel8812': p_profiel8812, 'terugweg': p_terugweg}
++           'py310': p_py310, 'profiel8812': p_profiel8812, 'terugweg': p_terugweg,
++           'leeg-terug': p_leeg_terug}
+ 
+ 
+ def main():
+--- a/ax42-8830/teruglevering.py
++++ b/ax42-8830/teruglevering.py
+@@ -0,0 +1,151 @@
++#!/usr/bin/env python3
++"""teruglevering.py (ax42-gedeeld): één controle voor elke teruglevering (een map plus een sha256-lijst). Alleen standaardbibliotheek.
++
++Gebruikt door ax42-8812 (indeling.py), ax42-8830 (indeling-8830.py, terugzet-ax42-8830.py) en ax42-toezicht (toezicht-plaats.py).
++Elk pakket draagt een byte-gelijke kopie van dit bestand (het pakket gaat los naar de AX42); proef_teruglevering.py toetst dat.
++
++  controleer(datamap, lijst, minimaal=1, ...) -> Uitslag(lijst, soort, fouten); GROEN alleen als fouten leeg is.
++
++FOUT (nooit GROEN op leeg):
++  - de datamap ontbreekt, is geen map of is een symlink;
++  - de lijst ontbreekt, is geen gewoon bestand (ook /dev/null), is leeg, of (als dict) is None of leeg zonder slotregel;
++  - de lijst heeft een ongeldige of dubbele regel, of (met slot=) geen of geen kloppende slotregel (afgekort of gewijzigd);
++  - de lijst past niet bij de map: een bestand ontbreekt, is een symlink, heeft een andere sha256, of staat er extra (tenzij extra_mag);
++  - een verplicht bestand staat niet in de lijst;
++  - minder dan 'minimaal' bruikbare bestanden. Onbruikbaar zijn standaard verborgen paden (.DS_Store, .werkplek-sessies, .lock-*),
++    __pycache__ en *.pyc. minimaal=0 mag alleen met een slotregel: dan staat '0 bestanden' expliciet in de lijst (heenweg).
++
++Slotregel: '# slot[ <soort>]: <n> bestanden, inhoud-sha256 <sha256 van alle regels erboven>' (8812: zonder soort; 8830: DATA of
++DATA-TERUG). slot=None leest het shasum-formaat ('<sha>  <pad>' of '<sha> *<pad>') zonder slotregel (toezicht: SHA256SUMS).
++Een dict als lijst ({pad: sha256 of None}) slaat het lezen over; None = alleen aanwezigheid toetsen (toezicht: terugzetmanifest).
++"""
++import hashlib
++import os
++import re
++from collections import namedtuple
++from pathlib import Path
++
++REGEL = re.compile(r'^([0-9a-f]{64}) ([ *])(.+)$')
++SLOT = re.compile(r'^# slot(?: ([A-Z][A-Z-]*))?: (\d+) bestanden, inhoud-sha256 ([0-9a-f]{64})$')
++
++
++class Uitslag(namedtuple('Uitslag', 'lijst soort fouten')):
++    @property
++    def groen(self):
++        return not self.fouten
++
++
++def sha256(p) -> str:
++    h = hashlib.sha256()
++    with open(p, 'rb') as f:
++        for blok in iter(lambda: f.read(1 << 20), b''):
++            h.update(blok)
++    return h.hexdigest()
++
++
++def standaard_onbruikbaar(rel: str) -> bool:
++    delen = rel.split('/')
++    return any(d.startswith('.') or d in ('__pycache__', '.pytest_cache') for d in delen) or rel.endswith('.pyc')
++
++
++def slot_regel(soort: str, romp: str) -> str:
++    n = sum(1 for r in romp.splitlines() if r.strip())
++    return f"# slot{' ' + soort if soort else ''}: {n} bestanden, inhoud-sha256 {hashlib.sha256(romp.encode()).hexdigest()}\n"
++
++
++def lees_lijst(p, slot=None):
++    """(lijst, soort, fouten). slot: None = geen slotregel (shasum-formaat); anders een reeks toegestane soorten ('' = zonder soort)."""
++    p = Path(p)
++    if not p.is_file():
++        return {}, None, [f'lijst ontbreekt of is geen gewoon bestand: {p}']
++    try:
++        tekst = p.read_text(encoding='utf-8')
++    except (OSError, UnicodeDecodeError) as e:
++        return {}, None, [f'lijst niet leesbaar: {p} ({e})']
++    if not tekst.strip():
++        return {}, None, [f'lijst is leeg: {p}']
++    regels = tekst.splitlines(keepends=True)
++    while regels and not regels[-1].strip():
++        regels.pop()
++    soort = None
++    if slot is not None:
++        m = SLOT.match(regels[-1].rstrip('\n'))
++        if not m:
++            return {}, None, [f'lijst zonder slotregel (leeg, afgekort of niet door het pakket gemaakt): {p}']
++        soort = m.group(1) or ''
++        romp = ''.join(regels[:-1])
++        if soort not in slot or regels[-1].rstrip('\n') != slot_regel(soort, romp).rstrip('\n'):
++            return {}, None, [f'slotregel klopt niet met de lijst (afgekort of gewijzigd): {p}']
++        regels = regels[:-1]
++    lijst, fouten = {}, []
++    for n, regel in enumerate(regels, 1):
++        regel = regel.rstrip('\n')
++        if not regel.strip():
++            continue
++        m = REGEL.match(regel)
++        naam = m.group(3) if m else ''
++        if not m or (m.group(2) == '*' and slot is not None) or naam.startswith('/') or '..' in naam.split('/') or naam.startswith('#'):
++            fouten.append(f'lijst {p.name} regel {n} ongeldig: {regel[:80]!r}')
++        elif naam in lijst:
++            fouten.append(f'lijst {p.name}: dubbel {naam}')
++        else:
++            lijst[naam] = m.group(1)
++    return (lijst, soort, fouten) if not fouten else ({}, soort, fouten)
++
++
++def inhoud(map_: Path, negeer=None) -> dict:
++    """Alle bestanden en symlinks onder map_ (relatief pad -> Path), zonder wat negeer(rel) uitsluit."""
++    uit = {}
++    for d, mappen, bestanden in os.walk(map_):
++        mappen.sort()
++        for b in bestanden + [m for m in mappen if os.path.islink(os.path.join(d, m))]:
++            q = Path(d) / b
++            rel = q.relative_to(map_).as_posix()
++            if not (negeer and negeer(rel)):
++                uit[rel] = q
++    return uit
++
++
++def controleer(datamap, lijst, minimaal=1, *, slot=None, negeer=None, onbruikbaar=standaard_onbruikbaar, extra_mag=False,
++               verplicht=()) -> Uitslag:
++    """Toets een teruglevering. minimaal mag een getal zijn of een dict per slotsoort (bv. {'DATA': 0, 'DATA-TERUG': 1})."""
++    datamap = Path(datamap)
++    if not datamap.is_dir() or datamap.is_symlink():
++        return Uitslag({}, None, [f'datamap ontbreekt of is geen map: {datamap}'])
++    if isinstance(lijst, dict):
++        lijst_, soort, fouten = dict(lijst), None, []
++        if not lijst_:
++            fouten.append('lijst is leeg (0 regels)')
++    elif lijst is None:
++        return Uitslag({}, None, ['lijst ontbreekt'])
++    else:
++        lijst_, soort, fouten = lees_lijst(lijst, slot)
++    if fouten:
++        return Uitslag({}, soort, fouten)
++    m = minimaal.get(soort, 1) if isinstance(minimaal, dict) else minimaal
++    if m < 1 and soort is None:
++        m = 1                       # zonder slotregel is 0 bestanden nooit expliciet bedoeld: nooit GROEN op leeg
++    fouten += [f'niet gedekt door de lijst: {n}' for n in sorted(set(verplicht) - set(lijst_))]
++    if extra_mag:
++        aanwezig = {n: datamap / n for n in lijst_ if (datamap / n).is_file() or (datamap / n).is_symlink()}
++    else:
++        aanwezig = inhoud(datamap, negeer)
++        fouten += [f'extra bestand (niet in de lijst): {n}' for n in sorted(set(aanwezig) - set(lijst_))]
++    goed = []
++    for n in sorted(lijst_):
++        q = aanwezig.get(n)
++        if q is None:
++            fouten.append(f'ontbreekt: {n}')
++        elif q.is_symlink():
++            fouten.append(f'symlink: {n}')
++        elif not q.is_file():
++            fouten.append(f'geen gewoon bestand: {n}')
++        elif lijst_[n] is not None and sha256(q) != lijst_[n]:
++            fouten.append(f'wijkt af van de lijst, sha256 klopt niet: {n}')
++        else:
++            goed.append(n)
++    fouten += [f'symlink: {n}' for n, q in sorted(aanwezig.items()) if n not in lijst_ and q.is_symlink()]
++    bruikbaar = [n for n in goed if not (onbruikbaar and onbruikbaar(n))]
++    if len(bruikbaar) < m:
++        fouten.append(f'lege teruglevering: {len(bruikbaar)} bruikbare bestanden (minimaal {m}) in {datamap}')
++    return Uitslag(lijst_, soort, fouten)
+--- a/ax42-8830/terugzet-ax42-8830.py
++++ b/ax42-8830/terugzet-ax42-8830.py
+@@ -8,13 +8,14 @@
+ 
+ uit (terug naar de Mac-route, LEES-MIJ stap 9):
+   1 tijdvenster  2 root
+-  3 bronstaat VOOR het stoppen (fix1, Astra NO_GO): /srv/studio/data/artikelstudio bestaat, is een map, heeft minstens 1 bestand en
+-    geen symlinks. Anders ROOD en de dienst blijft gewoon draaien (er wordt niets gestopt, uitgezet of verplaatst).
++  3 bronstaat VOOR het stoppen (fix1, Astra NO_GO): /srv/studio/data/artikelstudio bestaat, is een map, heeft minstens 1 bruikbaar
++    bestand (ax42-gedeeld: verborgen bestanden, __pycache__ en *.pyc tellen niet) en geen symlinks. Anders ROOD en de dienst blijft
++    gewoon draaien (er wordt niets gestopt, uitgezet of verplaatst). De controle is teruglevering.controleer (gedeeld, kopie hier).
+   4 dienst stop + disable; 8830 vrij; geen studioproces meer met de code van de artikelstudio
+   5 unit opzij: /etc/systemd/system/artikelstudio-8830.service -> /etc/systemd/system/opzij-artikelstudio-8830-<tijd>/ (mv) + daemon-reload
+   6 DATA-TERUG.sha256 van /srv/studio/data/artikelstudio in /srv/studio/tmp/overdracht/artikelstudio-terug-<tijd>/ (tmp + mv), met
+     slotregel '# slot DATA-TERUG: <n> bestanden, inhoud-sha256 <sha>' (zelfde vorm als indeling-8830.py); na het schrijven opnieuw
+-    gelezen en tegen de staat gehasht. De Mac-studio start pas als 'indeling-8830.py controleer' daarop GROEN is (LEES-MIJ 11b).
++    gelezen en met teruglevering.controleer tegen de staat getoetst. De Mac-studio start pas als 'indeling-8830.py controleer' daarop GROEN is (LEES-MIJ 11b).
+   De staat, de code (alle standen), de env en de credentials blijven staan. VERHUIS brengt de staat + lijst via de bestaande route terug.
+ vorige-stand (code terug, staat blijft):
+   /srv/studio/code/artikelstudio -> het doel in artikelstudio.vorige (atomisch); het huidige doel komt in artikelstudio.vorige (wisselen),
+@@ -29,6 +30,9 @@
+ import time
+ from pathlib import Path
+ 
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++import teruglevering  # noqa: E402  gedeelde terugleveringscontrole (ax42-gedeeld/teruglevering.py; byte-gelijke kopie in dit pakket)
++
+ EENHEID = 'artikelstudio-8830'
+ UNIT = Path('/etc/systemd/system') / f'{EENHEID}.service'
+ CODEMAP = Path('/srv/studio/code')
+@@ -85,22 +89,17 @@
+ 
+ 
+ def staat_bestanden():
+-    """fix1: de bronstaat VOOR het stoppen; ROOD bij een ontbrekende, lege of onbruikbare staat."""
+-    if not STAAT.is_dir() or STAAT.is_symlink():
+-        raise Rood(f'{STAAT} bestaat niet of is geen map: er is niets terug te leveren; de dienst is NIET gestopt')
+-    paden, links = [], []
+-    for q in sorted(STAAT.rglob('*')):
+-        (links if q.is_symlink() else paden if q.is_file() else []).append(q)
+-    if links:
+-        raise Rood(f'symlink in {STAAT}: {links[0].relative_to(STAAT)}; de dienst is NIET gestopt')
+-    if not paden:
+-        raise Rood(f'{STAAT} is leeg: een lege teruglevering is niet bruikbaar; de dienst is NIET gestopt')
++    """fix1: de bronstaat VOOR het stoppen; ROOD bij een ontbrekende, lege of onbruikbare staat (gedeelde controle)."""
++    paden = sorted(q for q in STAAT.rglob('*') if q.is_file() and not q.is_symlink()) if STAAT.is_dir() and not STAAT.is_symlink() else []
++    u = teruglevering.controleer(STAAT, {q.relative_to(STAAT).as_posix(): None for q in paden}, 1)
++    if not u.groen:
++        raise Rood(f'{STAAT}: {"; ".join(u.fouten[:5])}; een lege of onbruikbare teruglevering: de dienst is NIET gestopt')
+     return paden
+ 
+ 
+ def lijst_tekst(paden):
+     romp = ''.join(f'{sha256(q)}  {q.relative_to(STAAT).as_posix()}\n' for q in paden)
+-    return romp + f'# slot DATA-TERUG: {len(paden)} bestanden, inhoud-sha256 {hashlib.sha256(romp.encode()).hexdigest()}\n'
++    return romp + teruglevering.slot_regel('DATA-TERUG', romp)
+ 
+ 
+ def uit(a):
+@@ -151,8 +150,9 @@
+         tmp = doelmap / f'.DATA-TERUG.sha256.tmp-{os.getpid()}'
+         tmp.write_text(tekst, encoding='utf-8')
+         os.replace(tmp, doelmap / 'DATA-TERUG.sha256')
+-        if (doelmap / 'DATA-TERUG.sha256').read_text(encoding='utf-8') != lijst_tekst(staat_bestanden()):
+-            raise Rood(f'{doelmap}/DATA-TERUG.sha256 klopt na het schrijven niet met {STAAT} (staat veranderd?)')
++        u = teruglevering.controleer(STAAT, doelmap / 'DATA-TERUG.sha256', 1, slot=('DATA-TERUG',))
++        if not u.groen or len(u.lijst) != len(paden):
++            raise Rood(f'{doelmap}/DATA-TERUG.sha256 klopt na het schrijven niet met {STAAT} (staat veranderd?): {"; ".join(u.fouten[:3])}')
+         groen(f'{doelmap}/DATA-TERUG.sha256: {len(paden)} bestanden + slotregel; opnieuw gelezen en gelijk aan de staat')
+     print('TERUGZET ' + ('GROEN' if ECHT[0] else 'DROOG GROEN') + f': staat in {STAAT} blijft staan; VERHUIS brengt staat + DATA-TERUG.sha256 naar de Mac')
+     return 0

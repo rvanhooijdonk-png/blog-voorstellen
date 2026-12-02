@@ -11,7 +11,8 @@
 #   2 uit        is-active niet active, MainPID 0, 8812 vrij, geen proces met werkplek_ax42_start.py of de overlayserver, overlay niet gemount
 #   3 opzij      beide units naar <pakket>/opzij-<tijd>/, daemon-reload
 #   4 data       indeling.py controleer (vorm: geen code in data) + DATA-TERUG.sha256 en (fix1) SEO-TERUG.sha256 van de SEO-inbox
-#                in /srv/studio/tmp/overdracht; beide lijsten met slotregel (aantal + inhoud-sha)
+#                in /srv/studio/tmp/overdracht; beide lijsten met slotregel (aantal + inhoud-sha). ax42-gedeeld: een lege of
+#                onbruikbare datamap (0 bruikbare bestanden) is ROOD; alleen de SEO-inbox mag leeg zijn (--minimaal 0)
 # Daarna op de Mac: indeling.py terug met --seo-data/--seo-lijst (LEES-MIJ stap 10). Exit 0 = GROEN, 1 = ROOD, 2 = verkeerd gebruik.
 set -u
 HIER=$(cd "$(dirname "$0")" && pwd)
@@ -79,13 +80,13 @@ if [ "$MODUS" = echt ]; then
   [ "${PIPESTATUS[0]}" = 0 ] || rood "indeling.py controleer is rood"
   python3 -I "$HIER/indeling.py" lijst --map "$BOVEN" --uit "$OVERDRACHT/DATA-TERUG.sha256" || rood "DATA-TERUG.sha256 niet gemaakt"
   [ -d "$SEO" ] || rood "SEO-inbox $SEO ontbreekt"
-  python3 -I "$HIER/indeling.py" lijst --map "$SEO" --uit "$OVERDRACHT/SEO-TERUG.sha256" || rood "SEO-TERUG.sha256 niet gemaakt"
+  python3 -I "$HIER/indeling.py" lijst --map "$SEO" --uit "$OVERDRACHT/SEO-TERUG.sha256" --minimaal 0 || rood "SEO-TERUG.sha256 niet gemaakt"
   echo "   GROEN data zonder code; $OVERDRACHT/DATA-TERUG.sha256 en $OVERDRACHT/SEO-TERUG.sha256 klaar"
   echo "TERUGZET GROEN: werkplek uit; VERHUIS brengt $BOVEN/, $SEO/, DATA-TERUG.sha256 en SEO-TERUG.sha256 naar de Mac (eigen route)"
 else
   echo "   DROOG> python3 -I indeling.py controleer --code $CODELAAG --data $BOVEN --lijsten $HIER/lijsten --manifest bron-$STAND/MANIFEST.sha256 --data-bestaand"
   echo "   DROOG> python3 -I indeling.py lijst --map $BOVEN --uit $OVERDRACHT/DATA-TERUG.sha256"
-  echo "   DROOG> python3 -I indeling.py lijst --map $SEO --uit $OVERDRACHT/SEO-TERUG.sha256"
+  echo "   DROOG> python3 -I indeling.py lijst --map $SEO --uit $OVERDRACHT/SEO-TERUG.sha256 --minimaal 0"
   echo "DROOG KLAAR: niets gewijzigd"
 fi
 exit 0

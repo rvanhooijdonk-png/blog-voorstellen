@@ -7,7 +7,8 @@ from pathlib import Path
 
 PAKKET = Path(__file__).resolve().parent.parent
 BESTANDEN = ("werkplek-8812.service", "srv-studio-code-werkplek.mount", "werkplek-8812.env.voorbeeld", "werkplek_ax42_start.py",
-             "installeer-ax42-8812.sh", "terugzet-ax42-8812.sh", "indeling.py", "rookproef-8812.py", "bron-498ed08d/MANIFEST.sha256")
+             "installeer-ax42-8812.sh", "terugzet-ax42-8812.sh", "indeling.py", "rookproef-8812.py", "bron-498ed08d/MANIFEST.sha256",
+             "teruglevering.py")
 
 
 def inhoud():

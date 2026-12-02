@@ -8,13 +8,14 @@
 
 uit (terug naar de Mac-route, LEES-MIJ stap 9):
   1 tijdvenster  2 root
-  3 bronstaat VOOR het stoppen (fix1, Astra NO_GO): /srv/studio/data/artikelstudio bestaat, is een map, heeft minstens 1 bestand en
-    geen symlinks. Anders ROOD en de dienst blijft gewoon draaien (er wordt niets gestopt, uitgezet of verplaatst).
+  3 bronstaat VOOR het stoppen (fix1, Astra NO_GO): /srv/studio/data/artikelstudio bestaat, is een map, heeft minstens 1 bruikbaar
+    bestand (ax42-gedeeld: verborgen bestanden, __pycache__ en *.pyc tellen niet) en geen symlinks. Anders ROOD en de dienst blijft
+    gewoon draaien (er wordt niets gestopt, uitgezet of verplaatst). De controle is teruglevering.controleer (gedeeld, kopie hier).
   4 dienst stop + disable; 8830 vrij; geen studioproces meer met de code van de artikelstudio
   5 unit opzij: /etc/systemd/system/artikelstudio-8830.service -> /etc/systemd/system/opzij-artikelstudio-8830-<tijd>/ (mv) + daemon-reload
   6 DATA-TERUG.sha256 van /srv/studio/data/artikelstudio in /srv/studio/tmp/overdracht/artikelstudio-terug-<tijd>/ (tmp + mv), met
     slotregel '# slot DATA-TERUG: <n> bestanden, inhoud-sha256 <sha>' (zelfde vorm als indeling-8830.py); na het schrijven opnieuw
-    gelezen en tegen de staat gehasht. De Mac-studio start pas als 'indeling-8830.py controleer' daarop GROEN is (LEES-MIJ 11b).
+    gelezen en met teruglevering.controleer tegen de staat getoetst. De Mac-studio start pas als 'indeling-8830.py controleer' daarop GROEN is (LEES-MIJ 11b).
   De staat, de code (alle standen), de env en de credentials blijven staan. VERHUIS brengt de staat + lijst via de bestaande route terug.
 vorige-stand (code terug, staat blijft):
   /srv/studio/code/artikelstudio -> het doel in artikelstudio.vorige (atomisch); het huidige doel komt in artikelstudio.vorige (wisselen),
@@ -28,6 +29,9 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import teruglevering  # noqa: E402  gedeelde terugleveringscontrole (ax42-gedeeld/teruglevering.py; byte-gelijke kopie in dit pakket)
 
 EENHEID = 'artikelstudio-8830'
 UNIT = Path('/etc/systemd/system') / f'{EENHEID}.service'
@@ -85,22 +89,17 @@ def tijdvenster(klok):
 
 
 def staat_bestanden():
-    """fix1: de bronstaat VOOR het stoppen; ROOD bij een ontbrekende, lege of onbruikbare staat."""
-    if not STAAT.is_dir() or STAAT.is_symlink():
-        raise Rood(f'{STAAT} bestaat niet of is geen map: er is niets terug te leveren; de dienst is NIET gestopt')
-    paden, links = [], []
-    for q in sorted(STAAT.rglob('*')):
-        (links if q.is_symlink() else paden if q.is_file() else []).append(q)
-    if links:
-        raise Rood(f'symlink in {STAAT}: {links[0].relative_to(STAAT)}; de dienst is NIET gestopt')
-    if not paden:
-        raise Rood(f'{STAAT} is leeg: een lege teruglevering is niet bruikbaar; de dienst is NIET gestopt')
+    """fix1: de bronstaat VOOR het stoppen; ROOD bij een ontbrekende, lege of onbruikbare staat (gedeelde controle)."""
+    paden = sorted(q for q in STAAT.rglob('*') if q.is_file() and not q.is_symlink()) if STAAT.is_dir() and not STAAT.is_symlink() else []
+    u = teruglevering.controleer(STAAT, {q.relative_to(STAAT).as_posix(): None for q in paden}, 1)
+    if not u.groen:
+        raise Rood(f'{STAAT}: {"; ".join(u.fouten[:5])}; een lege of onbruikbare teruglevering: de dienst is NIET gestopt')
     return paden
 
 
 def lijst_tekst(paden):
     romp = ''.join(f'{sha256(q)}  {q.relative_to(STAAT).as_posix()}\n' for q in paden)
-    return romp + f'# slot DATA-TERUG: {len(paden)} bestanden, inhoud-sha256 {hashlib.sha256(romp.encode()).hexdigest()}\n'
+    return romp + teruglevering.slot_regel('DATA-TERUG', romp)
 
 
 def uit(a):
@@ -151,8 +150,9 @@ def uit(a):
         tmp = doelmap / f'.DATA-TERUG.sha256.tmp-{os.getpid()}'
         tmp.write_text(tekst, encoding='utf-8')
         os.replace(tmp, doelmap / 'DATA-TERUG.sha256')
-        if (doelmap / 'DATA-TERUG.sha256').read_text(encoding='utf-8') != lijst_tekst(staat_bestanden()):
-            raise Rood(f'{doelmap}/DATA-TERUG.sha256 klopt na het schrijven niet met {STAAT} (staat veranderd?)')
+        u = teruglevering.controleer(STAAT, doelmap / 'DATA-TERUG.sha256', 1, slot=('DATA-TERUG',))
+        if not u.groen or len(u.lijst) != len(paden):
+            raise Rood(f'{doelmap}/DATA-TERUG.sha256 klopt na het schrijven niet met {STAAT} (staat veranderd?): {"; ".join(u.fouten[:3])}')
         groen(f'{doelmap}/DATA-TERUG.sha256: {len(paden)} bestanden + slotregel; opnieuw gelezen en gelijk aan de staat')
     print('TERUGZET ' + ('GROEN' if ECHT[0] else 'DROOG GROEN') + f': staat in {STAAT} blijft staan; VERHUIS brengt staat + DATA-TERUG.sha256 naar de Mac')
     return 0

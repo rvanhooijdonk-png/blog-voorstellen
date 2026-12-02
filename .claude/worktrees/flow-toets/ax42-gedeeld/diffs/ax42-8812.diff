@@ -1,0 +1,459 @@
+--- a/ax42-8812/BRON-SHA256SUMS
++++ b/ax42-8812/BRON-SHA256SUMS
+@@ -3,7 +3,8 @@
+ a80e5baa14978f0b96af44480fe7d68a2a90ce5869c34e5138200f8ef3e392fc  werkplek-8812.env.voorbeeld
+ d2e1b187920ce1997c4853baa75abcb466d7e95a2c672b385ddd62a7cef60480  werkplek_ax42_start.py
+ d7c67d658c803c51980119d476c76fa382836523f13ffac50b78a90fceb14935  installeer-ax42-8812.sh
+-d964ad4df019fcb4d8a083cab52bd5c3ad7efca60e256f813abf3d361df4d04c  terugzet-ax42-8812.sh
+-854591b873f96c47a71658649498fd100fc5f446d5d095c61534456961faace4  indeling.py
++0c5d264b1a6a31c9f449bdacdb221a3357ba0caa38cf1ef8b550562fdb431cce  terugzet-ax42-8812.sh
++4e04216502c0a69bfd21123ac72432781aae25712bd6440ba13fdd9edfaef5e9  indeling.py
+ ef82571940566e5fc11584aa255a5b26a7fe85c886e40014cb1d96f2d9ac2fcb  rookproef-8812.py
+ 498ed08dff6ed726a7c16067d081ba9d0750f4e7db20c019d6d0b907c00d065c  bron-498ed08d/MANIFEST.sha256
++6e3858f5375a052b93860f2b559b5c6ed832536315b6d36526110c53b982a2da  teruglevering.py
+--- a/ax42-8812/indeling.py
++++ b/ax42-8812/indeling.py
+@@ -9,11 +9,16 @@
+             (of met --data-bestaand: alleen de vorm, voor een draaiende werkplek); nergens code in data en geen data in code.
+   lijst     sha256-lijst van een map, zonder WEG, met een slotregel (aantal + inhoud-sha) tegen een afgekorte lijst. Voor de terugweg:
+             DATA-TERUG.sha256 van /srv/studio/data/werkplek/boven en SEO-TERUG.sha256 van /srv/studio/data/werkplek/seo-inbox.
++            ax42-gedeeld: de lijst wordt eerst naast het doel geschreven en met teruglevering.controleer tegen de map getoetst; een
++            ontbrekende map of minder dan --minimaal (standaard 1) bruikbare bestanden is ROOD en er wordt niets geschreven. Alleen de
++            SEO-inbox mag leeg zijn (--minimaal 0; dan staat '0 bestanden' expliciet in de slotregel).
+   terug     (Mac) teruggekomen data in de rij-artikelen-boom zetten; huidige databestanden eerst opzij (niets gewist). Standaard droog.
+             fix1 (Astra P1): eerst alles toetsen, dan pas iets verplaatsen: datamap met trends-v2b/, lijst met kloppende slotregel, de
+             kernbestanden, lijst = map (geen bestand te veel of te weinig) en elke sha. Daarna de SEO-berichten van de AX42 in de
+             Mac-inbox (SEO_INBOX uit werkplek-code.conf, anders ~/Developer/blog-seo-geo/berichten): alleen nieuwe berichten erbij, een
+             bestaand bericht nooit overschreven (zelfde naam, andere inhoud = ROOD).
++            De terugleveringscontrole (map + lijst) is teruglevering.controleer: de gedeelde controle uit ax42-gedeeld, als byte-gelijke
++            kopie in dit pakket (ook gebruikt door ax42-8830 en ax42-toezicht).
+ 
+ Indeling (regels in deze volgorde, pad relatief t.o.v. de rij-artikelen-wortel):
+   WEG   niet verhuizen: __pycache__/, .pytest_cache/, *.pyc, .DS_Store, elke .werkplek-sessies (sessies NIET: runtime, de server
+@@ -35,6 +40,9 @@
+ import time
+ from pathlib import Path
+ 
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++import teruglevering  # noqa: E402  gedeelde terugleveringscontrole (ax42-gedeeld/teruglevering.py; byte-gelijke kopie in dit pakket)
++
+ STAND = "498ed08d"
+ MAKERS = ("social-linkedin", "infographic", "keynote-dias", "explainer", "ebook")  # = PROEF_TOEGESTAAN in werkplek_server.py
+ STAATMAPPEN = ("uitingen", "artikelen", "werkplek-media", "wp-concept", "a2-fotos")
+@@ -63,40 +71,11 @@
+     tmp = p.with_name(p.name + ".tmp")
+     tekst = "".join(f"{s}  {n}\n" for n, s in sorted(lijst.items()))
+     if slot:  # fix1: een afgekorte of lege lijst valt op bij 'terug' (aantal en sha van alle regels erboven)
+-        tekst += f"# slot: {len(lijst)} bestanden, inhoud-sha256 {hashlib.sha256(tekst.encode()).hexdigest()}\n"
++        tekst += teruglevering.slot_regel("", tekst)
+     tmp.write_text(tekst, encoding="utf-8")
+     os.replace(tmp, p)
+-
+-
+-def lees_terug(p: Path):
+-    """Een lijst van 'lijst' met slotregel; geeft (lijst, fouten). Zonder (kloppende) slotregel is de lijst niet bruikbaar."""
+-    try:
+-        regels = p.read_text(encoding="utf-8").splitlines(keepends=True)
+-    except (OSError, UnicodeDecodeError) as e:
+-        return {}, [f"lijst niet leesbaar: {p} ({e})"]
+-    if not regels or not regels[-1].startswith("# slot: "):
+-        return {}, [f"lijst zonder slotregel (afgekort of niet door 'indeling.py lijst' gemaakt): {p}"]
+-    romp = "".join(regels[:-1])
+-    try:
+-        lijst = lees_lijst_tekst(romp)
+-    except ValueError:
+-        return {}, [f"lijst heeft een regel zonder '<sha256>  <pad>': {p}"]
+-    verwacht = f"# slot: {len(lijst)} bestanden, inhoud-sha256 {hashlib.sha256(romp.encode()).hexdigest()}"
+-    if regels[-1].rstrip("\n") != verwacht or len(lijst) != len(regels) - 1:
+-        return {}, [f"slotregel klopt niet met de lijst (afgekort of gewijzigd): {p}"]
+-    return lijst, []
+ 
+ 
+-def lees_lijst_tekst(tekst: str) -> dict:
+-    uit = {}
+-    for regel in tekst.splitlines():
+-        s, naam = regel.split("  ", 1)
+-        if len(s) != 64:
+-            raise ValueError(regel)
+-        uit[naam] = s
+-    return uit
+-
+-
+ def manifest(p: Path) -> dict:
+     """MANIFEST.sha256 van de livegang; paden relatief t.o.v. trends-v2b. De stand-sha8 is de sha256 van het manifestbestand zelf."""
+     if sha(p)[:8] != STAND:
+@@ -286,14 +265,30 @@
+ def map_lijst(map_: Path) -> dict:
+     return {rel: sha(p) for rel, p in inhoud(map_).items()  # sessies en sloten (WEG) gaan niet mee terug
+             if p.is_file() and not p.is_symlink() and soort(rel, {}) != "WEG"}
++
++
++def is_weg(rel: str) -> bool:
++    """Sessies, sloten, __pycache__, *.pyc en .DS_Store: gaan niet mee terug en tellen niet als bruikbaar bestand."""
++    return soort(rel, {}) == "WEG"
+ 
+ 
+ def lijst(a) -> int:
+-    if not Path(a.map).is_dir():
++    """ax42-gedeeld: eerst naast het doel schrijven, dan met de gedeelde controle toetsen; bij ROOD wordt er niets geschreven."""
++    map_, doel = Path(a.map), Path(a.uit)
++    if not map_.is_dir():
+         print(f"ROOD map ontbreekt: {a.map}")
+         return 1
+-    schrijf_lijst(Path(a.uit), map_lijst(Path(a.map)), slot=True)
+-    print(f"LIJST {a.uit}: {len(lees_lijst(Path(a.uit)))} bestanden")
++    tmp = doel.with_name(f".{doel.name}.nieuw-{os.getpid()}")
++    schrijf_lijst(tmp, map_lijst(map_), slot=True)
++    u = teruglevering.controleer(map_, tmp, a.minimaal, slot=("",), negeer=is_weg, onbruikbaar=is_weg)
++    if not u.groen:
++        tmp.unlink()
++        for f in u.fouten[:20]:
++            print("ROOD", f)
++        print(f"LIJST ROOD: {doel} niet geschreven (een lege teruglevering is niet bruikbaar)")
++        return 1
++    os.replace(tmp, doel)
++    print(f"LIJST {a.uit}: {len(u.lijst)} bestanden")
+     return 0
+ 
+ 
+@@ -305,19 +300,11 @@
+     return Path(waarden[0]) if waarden else Path.home() / "Developer" / "blog-seo-geo" / "berichten"
+ 
+ 
+-def toets_teruglevering(map_: Path, lijst_pad: Path, wat: str):
+-    """Volledigheid van een teruglevering: lijst met slotregel, elk bestand aanwezig met de juiste sha, geen bestand te veel."""
+-    if not map_.is_dir():
+-        return {}, [f"{wat}: teruggekomen map ontbreekt: {map_}"]
+-    lijst_, fout = lees_terug(lijst_pad)
+-    if fout:
+-        return {}, [f"{wat}: {f}" for f in fout]
+-    aanwezig = map_lijst(map_)
+-    fout += [f"{wat}: symlink in de teruggekomen map: {r}" for r, p in inhoud(map_).items() if p.is_symlink()]
+-    fout += [f"{wat}: teruggekomen bestand ontbreekt: {r}" for r in sorted(set(lijst_) - set(aanwezig))]
+-    fout += [f"{wat}: teruggekomen bestand staat niet in de lijst (afgekorte lijst?): {r}" for r in sorted(set(aanwezig) - set(lijst_))]
+-    fout += [f"{wat}: teruggekomen bestand wijkt af van de lijst: {r}" for r in sorted(set(lijst_) & set(aanwezig)) if aanwezig[r] != lijst_[r]]
+-    return lijst_, fout
++def toets_teruglevering(map_: Path, lijst_pad: Path, wat: str, minimaal: int = 1):
++    """Volledigheid van een teruglevering (gedeelde controle): lijst met slotregel, elk bestand aanwezig met de juiste sha, geen bestand
++    te veel, en minstens 'minimaal' bruikbare bestanden (WEG telt niet)."""
++    u = teruglevering.controleer(map_, lijst_pad, minimaal, slot=("",), negeer=is_weg, onbruikbaar=is_weg)
++    return u.lijst, [f"{wat}: {f}" for f in u.fouten]
+ 
+ 
+ def terug(a) -> int:
+@@ -330,12 +317,10 @@
+         fout.append(f"teruggekomen datamap heeft geen trends-v2b/: {data}")
+     terug_lijst, f = toets_teruglevering(data, Path(a.lijst), "data")
+     fout += f
+-    if not f and not terug_lijst:
+-        fout.append("teruggekomen datalijst is leeg")
+     fout += [f"teruggekomen lijst bevat {r} ({soort(r, man)})" for r in terug_lijst if soort(r, man) != "DATA"]
+     fout += [f"kernbestand ontbreekt in de teruglevering: {k}" for k in KERN if not f and k not in terug_lijst]
+     inbox = Path(a.seo_inbox) if a.seo_inbox else mac_seo_inbox(rij)
+-    seo_lijst, f = toets_teruglevering(Path(a.seo_data), Path(a.seo_lijst), "seo")
++    seo_lijst, f = toets_teruglevering(Path(a.seo_data), Path(a.seo_lijst), "seo", minimaal=0)  # de SEO-inbox mag leeg zijn
+     fout += f
+     if not inbox.is_dir():
+         fout.append(f"SEO-inbox op de Mac ontbreekt: {inbox}")
+@@ -408,6 +393,7 @@
+     l_ = sub.add_parser("lijst")
+     l_.add_argument("--map", required=True)
+     l_.add_argument("--uit", required=True)
++    l_.add_argument("--minimaal", type=int, default=1, help="minimaal aantal bruikbare bestanden (standaard 1; 0 alleen voor de SEO-inbox)")
+     t = sub.add_parser("terug")
+     t.add_argument("--rij", required=True, help="rij-artikelen-wortel op de Mac")
+     t.add_argument("--data", required=True, help="teruggekomen datamap (inhoud van /srv/studio/data/werkplek/boven)")
+--- a/ax42-8812/LEES-MIJ.md
++++ b/ax42-8812/LEES-MIJ.md
+@@ -290,7 +290,7 @@
+ - dienst en mount staan op disabled;
+ - 8812 is vrij en er draait geen werkplekproces;
+ - de units staan opzij in `opzij-<tijd>/`;
+-- `/srv/studio/tmp/overdracht/DATA-TERUG.sha256` en `/srv/studio/tmp/overdracht/SEO-TERUG.sha256` zijn gemaakt. Beide eindigen op een slotregel (`# slot: <n> bestanden, inhoud-sha256 …`).
++- `/srv/studio/tmp/overdracht/DATA-TERUG.sha256` en `/srv/studio/tmp/overdracht/SEO-TERUG.sha256` zijn gemaakt. Beide eindigen op een slotregel (`# slot: <n> bestanden, inhoud-sha256 …`). Een lege of onbruikbare `boven/` (0 bruikbare bestanden) geeft geen lijst maar ROOD (`teruglevering.py`, de gedeelde controle uit ax42-gedeeld); alleen de SEO-inbox mag leeg zijn (`--minimaal 0`).
+ 
+ **b. VERHUIS:** breng via de bestaande route vier delen naar de Mac, bijvoorbeeld naar `~/toezicht-gereedschap/verhuis-8812/terug-<tijd>/`:
+ - `/srv/studio/data/werkplek/boven/` naar `terug-<tijd>/boven/`;
+--- a/ax42-8812/proeven/draai_proeven.py
++++ b/ax42-8812/proeven/draai_proeven.py
+@@ -5,7 +5,7 @@
+   python3 -I proeven/draai_proeven.py --proef indeling  één proef (herhaalbaar)
+ 
+ Proeven: syntaxis, unit, droog, indeling, start, rookproef-http, rookproef-browser, terugzet en (fix1) terug-afgekort, terug-seo,
+-node-runtime. Elke proef schrijft proeven/<naam>.log; dat log noemt de proefnaam en eindigt op 'exitcode: <n>'.
++node-runtime, en (ax42-gedeeld) lege-teruglevering. Elke proef schrijft proeven/<naam>.log; dat log noemt de proefnaam en eindigt op 'exitcode: <n>'.
+ Rood-vóór (fix1): --pakket <map> toetst een ander pakket (proeven/voor-fix1 = de stand vóór fix1) met deze proeven; --logmap en
+ --voorvoegsel zetten de logs daarvan apart (bv. proeven/roodvoor-terug-seo.log); --zonder-node start de proefserver zoals vóór fix1
+ (PATH /usr/bin:/bin, zonder node). Een traceback in de serveruitvoer is ROOD (fix1, Astra P2). Elke proef bouwt zijn eigen fixture in TMPDIR (ax42-<naam>-*): een APFS-kloon
+@@ -597,7 +597,8 @@
+         (ax42 / naam).write_text(tekst, encoding="utf-8")
+     for naam, tekst in (mac or {}).items():
+         (inbox / naam).write_text(tekst, encoding="utf-8")
+-    draai(log, [sys.executable, "-I", PAKKET / "indeling.py", "lijst", "--map", ax42, "--uit", ax42.with_suffix(".sha256")], toon=False)
++    draai(log, [sys.executable, "-I", PAKKET / "indeling.py", "lijst", "--map", ax42, "--uit", ax42.with_suffix(".sha256"),
++                *(["--minimaal", "0"] if kent_minimaal() else [])], toon=False)  # de SEO-inbox mag leeg zijn
+     return ["--seo-data", ax42, "--seo-lijst", ax42.with_suffix(".sha256"), "--seo-inbox", inbox]
+ 
+ 
+@@ -627,6 +628,10 @@
+ 
+ def kent_seo():
+     return "--seo-lijst" in (PAKKET / "indeling.py").read_text()
++
++
++def kent_minimaal():
++    return "--minimaal" in (PAKKET / "indeling.py").read_text()
+ 
+ 
+ def proef_terug_afgekort(log):
+@@ -780,9 +785,55 @@
+         leeg_weg(tmp)
+ 
+ 
++def proef_lege_teruglevering(log):
++    """ax42-gedeeld (TOEZICHT 02:3x: 'lege teruglevering krijgt GROEN'): 'lijst' maakt van een lege of onbruikbare datamap geen
++    DATA-TERUG.sha256 meer (exit 1, niets geschreven), zodat terugzet-ax42-8812.sh niet op een lege teruglevering TERUGZET GROEN zegt.
++    Rood vóór deze taak: --pakket ../ax42-gedeeld/voor-taak/ax42-8812 --voorvoegsel roodvoor-gedeeld-."""
++    tmp = tmpmap("lege-teruglevering")
++    try:
++        ind = [sys.executable, "-I", PAKKET / "indeling.py"]
++        leeg = tmp / "boven-leeg"
++        (leeg / "trends-v2b").mkdir(parents=True)
++        onb = tmp / "boven-onbruikbaar"   # alleen wat 'lijst' zelf al weglaat: sessies, sloten, __pycache__, .DS_Store
++        for n in ("trends-v2b/.werkplek-sessies", "trends-v2b/.lock-stand", "trends-v2b/__pycache__/x.cpython-312.pyc", ".DS_Store"):
++            (onb / n).parent.mkdir(parents=True, exist_ok=True)
++            (onb / n).write_text("x\n")
++        for naam, map_ in (("lege datamap (alleen trends-v2b/)", leeg), ("datamap met 0 bruikbare bestanden", onb),
++                           ("ontbrekende datamap", tmp / "bestaat-niet")):
++            doel = tmp / f"DATA-TERUG-{map_.name}.sha256"
++            rc, out = draai(log, [*ind, "lijst", "--map", map_, "--uit", doel])
++            log.eis(f"lijst op {naam} -> exit 1, geen DATA-TERUG.sha256 geschreven", rc == 1 and not doel.exists()
++                    and not list(tmp.glob(f".{doel.name}*")), f"exit {rc}, geschreven: {doel.exists()}")
++        # de Mac-kant weigerde een lege teruglevering al (fix1); blijft zo
++        lijst0 = tmp / "nul.sha256"
++        lijst0.write_text("# slot: 0 bestanden, inhoud-sha256 " + hashlib.sha256(b"").hexdigest() + "\n")
++        rc, out = draai(log, [*ind, "terug", "--rij", tmp / "rij-leeg", "--data", leeg, "--lijst", lijst0, "--seo-data", leeg,
++                              "--seo-lijst", lijst0, "--seo-inbox", leeg, "--manifest", MANIFEST], toon=False)
++        log.eis("terug met een lege datalijst (slot '0 bestanden') -> TERUG ROOD", rc == 1 and "TERUG ROOD" in out, f"exit {rc}")
++        # gevuld: GROEN, en de SEO-inbox mag expliciet leeg zijn
++        vol = tmp / "boven-vol"
++        (vol / "trends-v2b").mkdir(parents=True)
++        (vol / "trends-v2b/werkplek-stand.json").write_text('{"_rev": 3}')
++        (vol / "trends-v2b/.werkplek-sessies").write_text("sessie\n")
++        rc, out = draai(log, [*ind, "lijst", "--map", vol, "--uit", tmp / "vol.sha256"])
++        log.eis("lijst op een gevulde datamap -> exit 0, 1 bestand, zonder sessies", rc == 0 and (tmp / "vol.sha256").is_file()
++                and "LIJST" in out and ": 1 bestanden" in out and ".werkplek-sessies" not in (tmp / "vol.sha256").read_text())
++        seo = tmp / "seo-leeg"
++        seo.mkdir()
++        rc, out = draai(log, [*ind, "lijst", "--map", seo, "--uit", tmp / "SEO-TERUG.sha256", "--minimaal", "0"])
++        log.eis("lijst op een lege SEO-inbox met --minimaal 0 -> exit 0, slotregel '0 bestanden'", rc == 0
++                and (tmp / "SEO-TERUG.sha256").read_text().startswith("# slot: 0 bestanden"))
++        tz = (PAKKET / "terugzet-ax42-8812.sh").read_text()
++        log.eis("terugzet: alleen de SEO-lijst met --minimaal 0, de DATA-TERUG-lijst met de standaard (minimaal 1)",
++                '--uit "$OVERDRACHT/SEO-TERUG.sha256" --minimaal 0' in tz and '--uit "$OVERDRACHT/DATA-TERUG.sha256" ||' in tz)
++    finally:
++        leeg_weg(tmp)
++
++
+ PROEFLIJST = {"syntaxis": proef_syntaxis, "unit": proef_unit, "droog": proef_droog, "indeling": proef_indeling, "start": proef_start,
+               "rookproef-http": proef_rookproef_http, "rookproef-browser": proef_rookproef_browser, "terugzet": proef_terugzet,
+-              "terug-afgekort": proef_terug_afgekort, "terug-seo": proef_terug_seo, "node-runtime": proef_node_runtime}
++              "terug-afgekort": proef_terug_afgekort, "terug-seo": proef_terug_seo, "node-runtime": proef_node_runtime,
++              "lege-teruglevering": proef_lege_teruglevering}
+ 
+ 
+ def main():
+--- a/ax42-8812/proeven/maak_bron_sha.py
++++ b/ax42-8812/proeven/maak_bron_sha.py
+@@ -7,7 +7,8 @@
+ 
+ PAKKET = Path(__file__).resolve().parent.parent
+ BESTANDEN = ("werkplek-8812.service", "srv-studio-code-werkplek.mount", "werkplek-8812.env.voorbeeld", "werkplek_ax42_start.py",
+-             "installeer-ax42-8812.sh", "terugzet-ax42-8812.sh", "indeling.py", "rookproef-8812.py", "bron-498ed08d/MANIFEST.sha256")
++             "installeer-ax42-8812.sh", "terugzet-ax42-8812.sh", "indeling.py", "rookproef-8812.py", "bron-498ed08d/MANIFEST.sha256",
++             "teruglevering.py")
+ 
+ 
+ def inhoud():
+--- a/ax42-8812/teruglevering.py
++++ b/ax42-8812/teruglevering.py
+@@ -0,0 +1,151 @@
++#!/usr/bin/env python3
++"""teruglevering.py (ax42-gedeeld): één controle voor elke teruglevering (een map plus een sha256-lijst). Alleen standaardbibliotheek.
++
++Gebruikt door ax42-8812 (indeling.py), ax42-8830 (indeling-8830.py, terugzet-ax42-8830.py) en ax42-toezicht (toezicht-plaats.py).
++Elk pakket draagt een byte-gelijke kopie van dit bestand (het pakket gaat los naar de AX42); proef_teruglevering.py toetst dat.
++
++  controleer(datamap, lijst, minimaal=1, ...) -> Uitslag(lijst, soort, fouten); GROEN alleen als fouten leeg is.
++
++FOUT (nooit GROEN op leeg):
++  - de datamap ontbreekt, is geen map of is een symlink;
++  - de lijst ontbreekt, is geen gewoon bestand (ook /dev/null), is leeg, of (als dict) is None of leeg zonder slotregel;
++  - de lijst heeft een ongeldige of dubbele regel, of (met slot=) geen of geen kloppende slotregel (afgekort of gewijzigd);
++  - de lijst past niet bij de map: een bestand ontbreekt, is een symlink, heeft een andere sha256, of staat er extra (tenzij extra_mag);
++  - een verplicht bestand staat niet in de lijst;
++  - minder dan 'minimaal' bruikbare bestanden. Onbruikbaar zijn standaard verborgen paden (.DS_Store, .werkplek-sessies, .lock-*),
++    __pycache__ en *.pyc. minimaal=0 mag alleen met een slotregel: dan staat '0 bestanden' expliciet in de lijst (heenweg).
++
++Slotregel: '# slot[ <soort>]: <n> bestanden, inhoud-sha256 <sha256 van alle regels erboven>' (8812: zonder soort; 8830: DATA of
++DATA-TERUG). slot=None leest het shasum-formaat ('<sha>  <pad>' of '<sha> *<pad>') zonder slotregel (toezicht: SHA256SUMS).
++Een dict als lijst ({pad: sha256 of None}) slaat het lezen over; None = alleen aanwezigheid toetsen (toezicht: terugzetmanifest).
++"""
++import hashlib
++import os
++import re
++from collections import namedtuple
++from pathlib import Path
++
++REGEL = re.compile(r'^([0-9a-f]{64}) ([ *])(.+)$')
++SLOT = re.compile(r'^# slot(?: ([A-Z][A-Z-]*))?: (\d+) bestanden, inhoud-sha256 ([0-9a-f]{64})$')
++
++
++class Uitslag(namedtuple('Uitslag', 'lijst soort fouten')):
++    @property
++    def groen(self):
++        return not self.fouten
++
++
++def sha256(p) -> str:
++    h = hashlib.sha256()
++    with open(p, 'rb') as f:
++        for blok in iter(lambda: f.read(1 << 20), b''):
++            h.update(blok)
++    return h.hexdigest()
++
++
++def standaard_onbruikbaar(rel: str) -> bool:
++    delen = rel.split('/')
++    return any(d.startswith('.') or d in ('__pycache__', '.pytest_cache') for d in delen) or rel.endswith('.pyc')
++
++
++def slot_regel(soort: str, romp: str) -> str:
++    n = sum(1 for r in romp.splitlines() if r.strip())
++    return f"# slot{' ' + soort if soort else ''}: {n} bestanden, inhoud-sha256 {hashlib.sha256(romp.encode()).hexdigest()}\n"
++
++
++def lees_lijst(p, slot=None):
++    """(lijst, soort, fouten). slot: None = geen slotregel (shasum-formaat); anders een reeks toegestane soorten ('' = zonder soort)."""
++    p = Path(p)
++    if not p.is_file():
++        return {}, None, [f'lijst ontbreekt of is geen gewoon bestand: {p}']
++    try:
++        tekst = p.read_text(encoding='utf-8')
++    except (OSError, UnicodeDecodeError) as e:
++        return {}, None, [f'lijst niet leesbaar: {p} ({e})']
++    if not tekst.strip():
++        return {}, None, [f'lijst is leeg: {p}']
++    regels = tekst.splitlines(keepends=True)
++    while regels and not regels[-1].strip():
++        regels.pop()
++    soort = None
++    if slot is not None:
++        m = SLOT.match(regels[-1].rstrip('\n'))
++        if not m:
++            return {}, None, [f'lijst zonder slotregel (leeg, afgekort of niet door het pakket gemaakt): {p}']
++        soort = m.group(1) or ''
++        romp = ''.join(regels[:-1])
++        if soort not in slot or regels[-1].rstrip('\n') != slot_regel(soort, romp).rstrip('\n'):
++            return {}, None, [f'slotregel klopt niet met de lijst (afgekort of gewijzigd): {p}']
++        regels = regels[:-1]
++    lijst, fouten = {}, []
++    for n, regel in enumerate(regels, 1):
++        regel = regel.rstrip('\n')
++        if not regel.strip():
++            continue
++        m = REGEL.match(regel)
++        naam = m.group(3) if m else ''
++        if not m or (m.group(2) == '*' and slot is not None) or naam.startswith('/') or '..' in naam.split('/') or naam.startswith('#'):
++            fouten.append(f'lijst {p.name} regel {n} ongeldig: {regel[:80]!r}')
++        elif naam in lijst:
++            fouten.append(f'lijst {p.name}: dubbel {naam}')
++        else:
++            lijst[naam] = m.group(1)
++    return (lijst, soort, fouten) if not fouten else ({}, soort, fouten)
++
++
++def inhoud(map_: Path, negeer=None) -> dict:
++    """Alle bestanden en symlinks onder map_ (relatief pad -> Path), zonder wat negeer(rel) uitsluit."""
++    uit = {}
++    for d, mappen, bestanden in os.walk(map_):
++        mappen.sort()
++        for b in bestanden + [m for m in mappen if os.path.islink(os.path.join(d, m))]:
++            q = Path(d) / b
++            rel = q.relative_to(map_).as_posix()
++            if not (negeer and negeer(rel)):
++                uit[rel] = q
++    return uit
++
++
++def controleer(datamap, lijst, minimaal=1, *, slot=None, negeer=None, onbruikbaar=standaard_onbruikbaar, extra_mag=False,
++               verplicht=()) -> Uitslag:
++    """Toets een teruglevering. minimaal mag een getal zijn of een dict per slotsoort (bv. {'DATA': 0, 'DATA-TERUG': 1})."""
++    datamap = Path(datamap)
++    if not datamap.is_dir() or datamap.is_symlink():
++        return Uitslag({}, None, [f'datamap ontbreekt of is geen map: {datamap}'])
++    if isinstance(lijst, dict):
++        lijst_, soort, fouten = dict(lijst), None, []
++        if not lijst_:
++            fouten.append('lijst is leeg (0 regels)')
++    elif lijst is None:
++        return Uitslag({}, None, ['lijst ontbreekt'])
++    else:
++        lijst_, soort, fouten = lees_lijst(lijst, slot)
++    if fouten:
++        return Uitslag({}, soort, fouten)
++    m = minimaal.get(soort, 1) if isinstance(minimaal, dict) else minimaal
++    if m < 1 and soort is None:
++        m = 1                       # zonder slotregel is 0 bestanden nooit expliciet bedoeld: nooit GROEN op leeg
++    fouten += [f'niet gedekt door de lijst: {n}' for n in sorted(set(verplicht) - set(lijst_))]
++    if extra_mag:
++        aanwezig = {n: datamap / n for n in lijst_ if (datamap / n).is_file() or (datamap / n).is_symlink()}
++    else:
++        aanwezig = inhoud(datamap, negeer)
++        fouten += [f'extra bestand (niet in de lijst): {n}' for n in sorted(set(aanwezig) - set(lijst_))]
++    goed = []
++    for n in sorted(lijst_):
++        q = aanwezig.get(n)
++        if q is None:
++            fouten.append(f'ontbreekt: {n}')
++        elif q.is_symlink():
++            fouten.append(f'symlink: {n}')
++        elif not q.is_file():
++            fouten.append(f'geen gewoon bestand: {n}')
++        elif lijst_[n] is not None and sha256(q) != lijst_[n]:
++            fouten.append(f'wijkt af van de lijst, sha256 klopt niet: {n}')
++        else:
++            goed.append(n)
++    fouten += [f'symlink: {n}' for n, q in sorted(aanwezig.items()) if n not in lijst_ and q.is_symlink()]
++    bruikbaar = [n for n in goed if not (onbruikbaar and onbruikbaar(n))]
++    if len(bruikbaar) < m:
++        fouten.append(f'lege teruglevering: {len(bruikbaar)} bruikbare bestanden (minimaal {m}) in {datamap}')
++    return Uitslag(lijst_, soort, fouten)
+--- a/ax42-8812/terugzet-ax42-8812.sh
++++ b/ax42-8812/terugzet-ax42-8812.sh
+@@ -11,7 +11,8 @@
+ #   2 uit        is-active niet active, MainPID 0, 8812 vrij, geen proces met werkplek_ax42_start.py of de overlayserver, overlay niet gemount
+ #   3 opzij      beide units naar <pakket>/opzij-<tijd>/, daemon-reload
+ #   4 data       indeling.py controleer (vorm: geen code in data) + DATA-TERUG.sha256 en (fix1) SEO-TERUG.sha256 van de SEO-inbox
+-#                in /srv/studio/tmp/overdracht; beide lijsten met slotregel (aantal + inhoud-sha)
++#                in /srv/studio/tmp/overdracht; beide lijsten met slotregel (aantal + inhoud-sha). ax42-gedeeld: een lege of
++#                onbruikbare datamap (0 bruikbare bestanden) is ROOD; alleen de SEO-inbox mag leeg zijn (--minimaal 0)
+ # Daarna op de Mac: indeling.py terug met --seo-data/--seo-lijst (LEES-MIJ stap 10). Exit 0 = GROEN, 1 = ROOD, 2 = verkeerd gebruik.
+ set -u
+ HIER=$(cd "$(dirname "$0")" && pwd)
+@@ -79,13 +80,13 @@
+   [ "${PIPESTATUS[0]}" = 0 ] || rood "indeling.py controleer is rood"
+   python3 -I "$HIER/indeling.py" lijst --map "$BOVEN" --uit "$OVERDRACHT/DATA-TERUG.sha256" || rood "DATA-TERUG.sha256 niet gemaakt"
+   [ -d "$SEO" ] || rood "SEO-inbox $SEO ontbreekt"
+-  python3 -I "$HIER/indeling.py" lijst --map "$SEO" --uit "$OVERDRACHT/SEO-TERUG.sha256" || rood "SEO-TERUG.sha256 niet gemaakt"
++  python3 -I "$HIER/indeling.py" lijst --map "$SEO" --uit "$OVERDRACHT/SEO-TERUG.sha256" --minimaal 0 || rood "SEO-TERUG.sha256 niet gemaakt"
+   echo "   GROEN data zonder code; $OVERDRACHT/DATA-TERUG.sha256 en $OVERDRACHT/SEO-TERUG.sha256 klaar"
+   echo "TERUGZET GROEN: werkplek uit; VERHUIS brengt $BOVEN/, $SEO/, DATA-TERUG.sha256 en SEO-TERUG.sha256 naar de Mac (eigen route)"
+ else
+   echo "   DROOG> python3 -I indeling.py controleer --code $CODELAAG --data $BOVEN --lijsten $HIER/lijsten --manifest bron-$STAND/MANIFEST.sha256 --data-bestaand"
+   echo "   DROOG> python3 -I indeling.py lijst --map $BOVEN --uit $OVERDRACHT/DATA-TERUG.sha256"
+-  echo "   DROOG> python3 -I indeling.py lijst --map $SEO --uit $OVERDRACHT/SEO-TERUG.sha256"
++  echo "   DROOG> python3 -I indeling.py lijst --map $SEO --uit $OVERDRACHT/SEO-TERUG.sha256 --minimaal 0"
+   echo "DROOG KLAAR: niets gewijzigd"
+ fi
+ exit 0

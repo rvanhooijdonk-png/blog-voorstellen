@@ -20,6 +20,8 @@ controleer (Mac of AX42): de map bevat precies de bestanden van de lijst, met de
   een kloppende slotregel ('# slot DATA: …' of '# slot DATA-TERUG: <n> bestanden, inhoud-sha256 <sha van alle regels erboven>').
   Een lege lijst (/dev/null), een lijst zonder slot of een afgekorte lijst is ROOD; een DATA-TERUG-lijst moet minstens 1 bestand
   hebben. Alleen de heenweg mag 0 bestanden hebben (de studio begint op de AX42 leeg), en dan staat dat expliciet in de slotregel.
+  ax42-gedeeld: de datacontrole is teruglevering.controleer (byte-gelijke kopie in dit pakket, ook voor ax42-8812 en ax42-toezicht);
+  een DATA-TERUG met 0 bruikbare bestanden (alleen verborgen bestanden, __pycache__ of *.pyc) is ook ROOD.
 datalijst (AX42, terugzetten): een DATA-TERUG.sha256 (met slotregel) van de staat, via tmp + mv; bestaat het doel al, dan eerst
   een reserve. Een ontbrekende of lege staat is ROOD (er wordt dan niets geschreven).
 Standaard DROOG; --echt schrijft, en alleen buiten 04:00-08:30 (Europe/Amsterdam). Exit 0 = GROEN, 1 = ROOD, 2 = verkeerd gebruik.
@@ -34,6 +36,9 @@ import sys
 from pathlib import Path
 
 HIER = Path(__file__).resolve().parent
+sys.path.insert(0, str(HIER))
+import teruglevering  # noqa: E402  gedeelde terugleveringscontrole (ax42-gedeeld/teruglevering.py; byte-gelijke kopie in dit pakket)
+
 CODE_REGELS = (
     ('server.py', None), ('import.py', None),
     ('studio', '*.py'), ('web', '*.html'), ('web', '*.js'), ('web', '*.css'),
@@ -44,6 +49,8 @@ NIET_IN_CODE = {'studio/jwt_testsleutel.py'}       # proefsleutels (alleen proev
 WEG = {'__pycache__', '.DS_Store', '.pytest_cache'}
 CODE_EXT = {'.py', '.js', '.mjs', '.cjs', '.css', '.html', '.sh', '.zsh'}
 VENSTER = ((4, 0), (8, 30))                         # --echt geweigerd van 04:00 tot 08:30 (Europe/Amsterdam)
+SOORTEN = ('DATA', 'DATA-TERUG')                    # slotregels van de DATA-lijsten
+MINIMAAL = {'DATA': 0, 'DATA-TERUG': 1}             # alleen de heenweg mag leeg zijn (expliciet '0 bestanden' in de slotregel)
 
 
 def sha256(p: Path) -> str:
@@ -108,35 +115,8 @@ def data_bestanden(bron: Path):
 def lijst_tekst(map_: Path, paden, soort: str = None) -> str:
     tekst = ''.join(f'{sha256(map_ / r)}  {r.as_posix()}\n' for r in paden)
     if soort:  # fix1: slotregel (aantal + inhoud-sha) zodat een lege, afgekorte of losse lijst niet als teruglevering doorgaat
-        tekst += slot_regel(soort, tekst)
+        tekst += teruglevering.slot_regel(soort, tekst)
     return tekst
-
-
-def slot_regel(soort: str, romp: str) -> str:
-    n = sum(1 for r in romp.splitlines() if r.strip())
-    return f'# slot {soort}: {n} bestanden, inhoud-sha256 {hashlib.sha256(romp.encode()).hexdigest()}\n'
-
-
-def lees_slotlijst(p: Path):
-    """Een DATA-lijst met slotregel; geeft (soort, lijst). ROOD (SystemExit) zonder kloppende slotregel."""
-    if not p.is_file():
-        raise SystemExit(f'ROOD {p}: lijst bestaat niet of is geen gewoon bestand')
-    tekst = p.read_text(encoding='utf-8')
-    regels = tekst.splitlines(keepends=True)
-    while regels and not regels[-1].strip():
-        regels.pop()
-    if not regels or not regels[-1].startswith('# slot '):
-        raise SystemExit(f'ROOD {p}: lijst zonder slotregel (leeg, afgekort of niet door indeling-8830.py gemaakt); niet bruikbaar')
-    soort = regels[-1][len('# slot '):].partition(':')[0]
-    romp = ''.join(regels[:-1])
-    if soort not in ('DATA', 'DATA-TERUG') or regels[-1].rstrip('\n') != slot_regel(soort, romp).rstrip('\n'):
-        raise SystemExit(f'ROOD {p}: slotregel klopt niet met de lijst (afgekort of gewijzigd); niet bruikbaar')
-    if any(r.startswith('#') for r in regels[:-1]):
-        raise SystemExit(f'ROOD {p}: meer dan één slotregel; niet bruikbaar')
-    lijst = lees_lijst_tekst(romp, p.name)
-    if soort == 'DATA-TERUG' and not lijst:
-        raise SystemExit(f'ROOD {p}: lege teruglevering (0 bestanden); niet bruikbaar')
-    return soort, lijst
 
 
 def lees_lijst(p: Path) -> dict:
@@ -259,7 +239,7 @@ def splits(a) -> int:
     schrijf_atomisch(tmp / 'DATA.sha256', data_lijst)
     # sha na kopie: de kopie moet precies de lijst zijn (zo ziet VERHUIS het ook na de overdracht)
     rood = controleer_map(tmp / 'code', lees_lijst(tmp / 'CODE.sha256'), 'CODE')
-    rood += controleer_map(tmp / 'data', lees_slotlijst(tmp / 'DATA.sha256')[1], 'DATA')
+    rood += [f'DATA: {f}' for f in teruglevering.controleer(tmp / 'data', tmp / 'DATA.sha256', MINIMAAL, slot=('DATA',)).fouten]
     rood += [f'PAKKET: {r}' for r in controleer_map_deel(tmp / 'pakket', lees_lijst(HIER / 'PAKKET.sha256'))]
     if lijst_tekst(bron, code) != code_lijst:
         rood.append('CODE: de bron veranderde tijdens het kopiëren')
@@ -278,15 +258,11 @@ def controleer(a) -> int:
     if a.code:
         rood += controleer_map(Path(a.code), lees_lijst(Path(a.lijst)), 'CODE')
         n_code = len(lees_lijst(Path(a.lijst)))
-    if a.data:
-        if not Path(a.data).is_dir():   # fix1: een ontbrekende datamap is nooit GROEN
-            print(f'ROOD DATA: datamap {a.data} bestaat niet of is geen map')
-            print('CONTROLE ROOD: 1 bevinding')
-            return 1
-        soort, dl = lees_slotlijst(Path(a.data_lijst))
-        n_data = len(dl)
-        rood += controleer_map(Path(a.data), dl, 'DATA')
-        rood += [f'DATA: code in de data: {n}' for n in dl if Path(n).suffix in CODE_EXT]
+    if a.data:  # fix1 + ax42-gedeeld: ontbrekende map, lege/afgekorte lijst of 0 bruikbare bestanden is nooit GROEN
+        u = teruglevering.controleer(Path(a.data), Path(a.data_lijst), MINIMAAL, slot=SOORTEN)
+        soort, n_data = u.soort, len(u.lijst)
+        rood += [f'DATA: {f}' for f in u.fouten]
+        rood += [f'DATA: code in de data: {n}' for n in u.lijst if Path(n).suffix in CODE_EXT]
     for r in rood[:30]:
         print(f'ROOD {r}')
     if rood:
@@ -306,8 +282,10 @@ def datalijst(a) -> int:
         print(f'ROOD datamap {data} bestaat niet of is geen map; niets geschreven')
         return 1
     paden = data_bestanden(data)
-    if not paden:
-        print(f'ROOD datamap {data} is leeg: een lege teruglevering is niet bruikbaar; niets geschreven')
+    u = teruglevering.controleer(data, {r.as_posix(): None for r in paden}, MINIMAAL['DATA-TERUG'],
+                                 negeer=lambda rel: verborgen_of_weg(Path(rel)))
+    if not u.groen:
+        print(f'ROOD datamap {data}: {"; ".join(u.fouten[:5])}; een lege teruglevering is niet bruikbaar; niets geschreven')
         return 1
     tekst = lijst_tekst(data, paden, 'DATA-TERUG')
     print(f'DATA: {len(paden)} bestanden in {data}, sha256 {hashlib.sha256(tekst.encode()).hexdigest()[:8]} (lijst)')

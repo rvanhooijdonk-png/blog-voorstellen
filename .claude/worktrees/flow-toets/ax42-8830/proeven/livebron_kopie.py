@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""regressie_live.py (ax42-8830 fix1): een bestaande proef uit proef_pakket_8830.py draaien op een TIJDELIJKE kopie van dit pakket
+"""livebron_kopie.py (ax42-8830 fix1): een bestaande proef uit proef_pakket_8830.py draaien op een TIJDELIJKE kopie van dit pakket
 waarin bron-<stand>/CODE.sha256 de huidige live bron beschrijft (in plaats van bron-cbce3cc0).
 
 Waarom: de live bron (artikelstudio-fase1) is op 02-12 01:27 door een andere taak gewijzigd (topicgen/topics.zsh en LEESMIJ.txt,
@@ -7,7 +7,7 @@ topics-relatieve-uit-fix1). Daardoor weigert 'splits --manifest bron-cbce3cc0' t
 cbce3cc0 draaien. Dit hulpje kiest GEEN stand voor het pakket: het geleverde pakket blijft bron-cbce3cc0; de kopie staat alleen
 in de systeem-tmp en wordt na afloop geleegd en verwijderd.
 
-  python3 -I proeven/regressie_live.py --proef <naam> --bron <artikelstudio-fase1> --log <pad.log>
+  python3 -I proeven/livebron_kopie.py --proef <naam> --bron <artikelstudio-fase1> --log <pad.log>
 """
 import argparse
 import hashlib
@@ -33,7 +33,7 @@ def main():
     bron = Path(a.bron).resolve()
     lijst = ind.lijst_tekst(bron, ind.code_bestanden(bron))
     stand = hashlib.sha256(lijst.encode()).hexdigest()[:8]
-    t = Path(tempfile.mkdtemp(prefix='ax42-8830-regressie-live-'))
+    t = Path(tempfile.mkdtemp(prefix='ax42-8830-livebron-'))
     try:
         k = t / 'pakket'
         for regel in (PAKKET / 'PAKKET.sha256').read_text().splitlines():
@@ -57,8 +57,8 @@ def main():
             q.unlink() if (q.is_file() or q.is_symlink()) else q.rmdir()
         t.rmdir()
     with open(a.log, 'a', encoding='utf-8') as f:   # de proef schreef 'exitcode: <n>'; hier herhaald met de context
-        f.write(f'regressie_live: tijdelijke pakketkopie met bron-{stand} (live), opgeruimd: {not t.exists()}\n')
-        f.write(f'PROEF {a.proef} via regressie_live.py\nexitcode: {code}\n')
+        f.write(f'livebron_kopie: tijdelijke pakketkopie met bron-{stand} (live), opgeruimd: {not t.exists()}\n')
+        f.write(f'PROEF {a.proef} via livebron_kopie.py\nexitcode: {code}\n')
     sys.exit(code)
 
 

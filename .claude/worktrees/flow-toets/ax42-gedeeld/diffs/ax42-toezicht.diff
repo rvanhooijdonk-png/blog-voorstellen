@@ -1,0 +1,338 @@
+--- a/ax42-toezicht/LEES-MIJ.md
++++ b/ax42-toezicht/LEES-MIJ.md
+@@ -17,6 +17,7 @@
+ | `github/ruleset-*.json` | GitHub (stap 10, Richard) | drie rulesets: de deploy key kan alleen naar de dagtak schrijven, niet naar een andere tak of tag, en de dagtak niet wissen of forceren (fix1) |
+ | `sjablonen/*.sjabloon` | (alleen voorbeeld) | sleutelnamen zonder waarden |
+ | `toezicht-plaats.py` | blijft in de pakketmap | installeer, terugzet, tak-check en tak-weigerproef; droog tenzij `--echt` |
++| `teruglevering.py` | blijft in de pakketmap | de gedeelde terugleveringscontrole (byte-gelijk aan `ax42-gedeeld/teruglevering.py`, ook in ax42-8812 en ax42-8830): de sha-controle van het pakket en de controle vóór `terugzet` (niets terug te zetten = STOP, timers blijven aan) |
+ | `SHA256SUMS` | blijft in de pakketmap | sha256 van alle bovenstaande bestanden |
+ 
+ De diensten ronde, uur en dag draaien als **gebruiker toezicht**, nooit als root. De stil-dienst draait als eigen `DynamicUser`: niet root, en ook niet toezicht, zodat een kapotte TOEZICHT-installatie de bewaking niet meesleept. Alle diensten hebben:
+--- a/ax42-toezicht/proef_toezicht.py
++++ b/ax42-toezicht/proef_toezicht.py
+@@ -1,9 +1,11 @@
+ #!/usr/bin/env python3
+ """Droge proef van het TOEZICHT-pakket (golf C). Niets naar Telegram, GitHub of de AX42; alles in een eigen tijdelijke map.
+ 
+-Gebruik: proef_toezicht.py --deel {eenheden,ritme,meldpad,stil,dag,plaats,pauze,tak,sleutel} --log <pad> [--pakket <map>]
++Gebruik: proef_toezicht.py --deel {eenheden,ritme,meldpad,stil,dag,plaats,pauze,tak,sleutel,leeg} --log <pad> [--pakket <map>]
+ Het log noemt de proefnaam (toezicht-<deel>, met '-<mapnaam>' als --pakket een andere map is) en eindigt op 'exitcode: <n>'.
+ Exit 0 = alle controles groen. --pakket rood-voor draait dezelfde proef tegen de stand vóór fix1 (rood-vóór-bewijs).
++leeg (ax42-gedeeld): een lege of onbruikbare teruglevering (installatiemanifest zonder iets terug te zetten, lege SHA256SUMS) is STOP
++en zet niets uit; rood vóór deze taak met --pakket ../ax42-gedeeld/voor-taak/ax42-toezicht.
+ """
+ import argparse
+ import ast
+@@ -937,10 +939,73 @@
+         f.lekcontrole('sleutel: geen sleutelregel in uitvoer, meldlog of archief')
+     finally:
+         f.opruimen()
++
++
++def deel_leeg():
++    w = tempfile.mkdtemp(prefix='ax42-toezicht-leeg-')
++    try:
++        stub, calls, root = os.path.join(w, 'systemctl-stub'), os.path.join(w, 'systemctl-calls.txt'), os.path.join(w, 'root')
++        with open(stub, 'w') as fh:
++            fh.write(f'#!/bin/sh\necho "$*" >> {calls}\n')
++        os.chmod(stub, 0o755)
++        inst = os.path.join(root, 'etc/toezicht/installaties')
++        os.makedirs(inst)
++        os.makedirs(os.path.join(root, 'srv/toezicht/code'))
++
++        def plaats(*args, pakket=None):
++            env = dict(os.environ, TOEZICHT_TEST_WORTEL=root, TOEZICHT_TEST_SYSTEMCTL=stub, TOEZICHT_NU=str(epoch('2026-12-03 10:00')))
++            p = subprocess.run([PY, os.path.join(pakket or PAKKET, 'toezicht-plaats.py')] + list(args), env=env,
++                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
++            return p.returncode, p.stdout.decode('utf-8', 'replace')
+ 
++        def manifest(naam, bestanden):
++            for oud in glob.glob(os.path.join(inst, '*.json')):
++                os.replace(oud, oud + '.opzij')
++            with open(os.path.join(inst, naam), 'w') as fh:
++                json.dump({'stempel': naam[:15], 'soort': 'installeer', 'bestanden': bestanden}, fh)
++            if os.path.exists(calls):
++                os.unlink(calls)
+ 
++        def uitgezet():
++            return os.path.exists(calls) and 'disable' in lees(calls)
++
++        gevallen = [
++            ('installatiemanifest zonder bestanden', []),
++            ('manifest met alleen ongewijzigde bestanden (niets terug te zetten)',
++             [{'doel': '/srv/toezicht/code/toezicht.py', 'reserve': None, 'sha256': '0' * 64, 'nieuw': False}]),
++            ('manifest met een reserve die ontbreekt',
++             [{'doel': '/srv/toezicht/code/toezicht.py', 'reserve': '/srv/toezicht/code/toezicht.py.reserve-weg', 'sha256': '0' * 64,
++               'nieuw': False}]),
++        ]
++        for i, (naam, bestanden) in enumerate(gevallen):
++            manifest(f'20261203-10000{i}-installeer.json', bestanden)
++            code, uit = plaats('terugzet', '--echt')
++            ok(f'leeg: terugzet --echt, {naam} -> STOP (exit 2), timers NIET uitgezet', code == 2 and not uitgezet() and 'KLAAR terugzet' not in uit,
++               f'exit {code}; {uit.strip().splitlines()[-1][:160] if uit.strip() else ""}')
++            ok(f'leeg: {naam}: manifest niet als teruggezet gemarkeerd', os.path.exists(os.path.join(inst, f'20261203-10000{i}-installeer.json')))
++        kopie = os.path.join(w, 'kopie')
++        shutil.copytree(PAKKET, kopie, ignore=shutil.ignore_patterns('proeven', 'rood-voor', '__pycache__', '.claude'))
++        open(os.path.join(kopie, 'SHA256SUMS'), 'w').close()
++        code, uit = plaats('installeer', pakket=kopie)
++        ok('leeg: installeer met een lege SHA256SUMS -> STOP (exit 2) (was al goed)', code == 2 and 'STOP' in uit, uit.strip().splitlines()[-1][:160])
++        os.unlink(os.path.join(kopie, 'SHA256SUMS'))
++        code, uit = plaats('installeer', pakket=kopie)
++        ok('leeg: installeer zonder SHA256SUMS -> STOP (exit 2) (was al goed)', code == 2 and 'STOP' in uit, uit.strip().splitlines()[-1][:160])
++        # gevuld: één nieuw geplaatst bestand -> terugzet zet het opzij en de timers uit
++        with open(os.path.join(root, 'srv/toezicht/code/ronde-prompt.md'), 'w') as fh:
++            fh.write('# geplaatst\n')
++        manifest('20261203-100009-installeer.json', [{'doel': '/srv/toezicht/code/ronde-prompt.md', 'reserve': None, 'sha256': '1' * 64, 'nieuw': True}])
++        code, uit = plaats('terugzet', '--echt')
++        ok('leeg: gevuld manifest (1 nieuw bestand) -> KLAAR terugzet, timers uit, bestand opzij', code == 0 and 'KLAAR terugzet ECHT' in uit
++           and uitgezet() and not os.path.exists(os.path.join(root, 'srv/toezicht/code/ronde-prompt.md'))
++           and len(glob.glob(os.path.join(root, 'etc/toezicht/teruggezet-*/*'))) == 1, uit.strip().splitlines()[-1][:160])
++    finally:
++        shutil.rmtree(w, ignore_errors=True)
++
++
+ DELEN = {'eenheden': deel_eenheden, 'ritme': deel_ritme, 'meldpad': deel_meldpad, 'stil': deel_stil, 'dag': deel_dag,
+-         'plaats': deel_plaats, 'pauze': deel_pauze, 'tak': deel_tak, 'sleutel': deel_sleutel}
++         'plaats': deel_plaats, 'pauze': deel_pauze, 'tak': deel_tak, 'sleutel': deel_sleutel,
++         'leeg': deel_leeg}
+ 
+ 
+ def main():
+--- a/ax42-toezicht/SHA256SUMS
++++ b/ax42-toezicht/SHA256SUMS
+@@ -1,5 +1,6 @@
+ c6b42f275ead04c4e6a42609549d76c188162d3502c31b15ae6855e9294dfd85  toezicht.py
+-a6000ff21912fc4f92c5cef567ec97039d90e2d4e1ef27bc498db62b8e3b0bee  toezicht-plaats.py
++5bf195ed66ab64f592efa78264e0c995f5940f2ee9ccbc706aee9d0d8f33b7fe  toezicht-plaats.py
++6e3858f5375a052b93860f2b559b5c6ed832536315b6d36526110c53b982a2da  teruglevering.py
+ 4eb55968a1239bf37457dcef5225a5f60933ada57e4c5f70a5baa6bef6f9cd22  ronde-prompt.md
+ 53f6031a171bb596cafcfca2244483b4265921fc28c9b7e6091a7d1eec3f9e6c  github/ruleset-buiten-dagtak.json
+ 7444683e0fba563876d02bb29367ee4fb125d33b1022a9718ce03f31ba4ffec3  github/ruleset-dagtak.json
+--- a/ax42-toezicht/teruglevering.py
++++ b/ax42-toezicht/teruglevering.py
+@@ -0,0 +1,151 @@
++#!/usr/bin/env python3
++"""teruglevering.py (ax42-gedeeld): één controle voor elke teruglevering (een map plus een sha256-lijst). Alleen standaardbibliotheek.
++
++Gebruikt door ax42-8812 (indeling.py), ax42-8830 (indeling-8830.py, terugzet-ax42-8830.py) en ax42-toezicht (toezicht-plaats.py).
++Elk pakket draagt een byte-gelijke kopie van dit bestand (het pakket gaat los naar de AX42); proef_teruglevering.py toetst dat.
++
++  controleer(datamap, lijst, minimaal=1, ...) -> Uitslag(lijst, soort, fouten); GROEN alleen als fouten leeg is.
++
++FOUT (nooit GROEN op leeg):
++  - de datamap ontbreekt, is geen map of is een symlink;
++  - de lijst ontbreekt, is geen gewoon bestand (ook /dev/null), is leeg, of (als dict) is None of leeg zonder slotregel;
++  - de lijst heeft een ongeldige of dubbele regel, of (met slot=) geen of geen kloppende slotregel (afgekort of gewijzigd);
++  - de lijst past niet bij de map: een bestand ontbreekt, is een symlink, heeft een andere sha256, of staat er extra (tenzij extra_mag);
++  - een verplicht bestand staat niet in de lijst;
++  - minder dan 'minimaal' bruikbare bestanden. Onbruikbaar zijn standaard verborgen paden (.DS_Store, .werkplek-sessies, .lock-*),
++    __pycache__ en *.pyc. minimaal=0 mag alleen met een slotregel: dan staat '0 bestanden' expliciet in de lijst (heenweg).
++
++Slotregel: '# slot[ <soort>]: <n> bestanden, inhoud-sha256 <sha256 van alle regels erboven>' (8812: zonder soort; 8830: DATA of
++DATA-TERUG). slot=None leest het shasum-formaat ('<sha>  <pad>' of '<sha> *<pad>') zonder slotregel (toezicht: SHA256SUMS).
++Een dict als lijst ({pad: sha256 of None}) slaat het lezen over; None = alleen aanwezigheid toetsen (toezicht: terugzetmanifest).
++"""
++import hashlib
++import os
++import re
++from collections import namedtuple
++from pathlib import Path
++
++REGEL = re.compile(r'^([0-9a-f]{64}) ([ *])(.+)$')
++SLOT = re.compile(r'^# slot(?: ([A-Z][A-Z-]*))?: (\d+) bestanden, inhoud-sha256 ([0-9a-f]{64})$')
++
++
++class Uitslag(namedtuple('Uitslag', 'lijst soort fouten')):
++    @property
++    def groen(self):
++        return not self.fouten
++
++
++def sha256(p) -> str:
++    h = hashlib.sha256()
++    with open(p, 'rb') as f:
++        for blok in iter(lambda: f.read(1 << 20), b''):
++            h.update(blok)
++    return h.hexdigest()
++
++
++def standaard_onbruikbaar(rel: str) -> bool:
++    delen = rel.split('/')
++    return any(d.startswith('.') or d in ('__pycache__', '.pytest_cache') for d in delen) or rel.endswith('.pyc')
++
++
++def slot_regel(soort: str, romp: str) -> str:
++    n = sum(1 for r in romp.splitlines() if r.strip())
++    return f"# slot{' ' + soort if soort else ''}: {n} bestanden, inhoud-sha256 {hashlib.sha256(romp.encode()).hexdigest()}\n"
++
++
++def lees_lijst(p, slot=None):
++    """(lijst, soort, fouten). slot: None = geen slotregel (shasum-formaat); anders een reeks toegestane soorten ('' = zonder soort)."""
++    p = Path(p)
++    if not p.is_file():
++        return {}, None, [f'lijst ontbreekt of is geen gewoon bestand: {p}']
++    try:
++        tekst = p.read_text(encoding='utf-8')
++    except (OSError, UnicodeDecodeError) as e:
++        return {}, None, [f'lijst niet leesbaar: {p} ({e})']
++    if not tekst.strip():
++        return {}, None, [f'lijst is leeg: {p}']
++    regels = tekst.splitlines(keepends=True)
++    while regels and not regels[-1].strip():
++        regels.pop()
++    soort = None
++    if slot is not None:
++        m = SLOT.match(regels[-1].rstrip('\n'))
++        if not m:
++            return {}, None, [f'lijst zonder slotregel (leeg, afgekort of niet door het pakket gemaakt): {p}']
++        soort = m.group(1) or ''
++        romp = ''.join(regels[:-1])
++        if soort not in slot or regels[-1].rstrip('\n') != slot_regel(soort, romp).rstrip('\n'):
++            return {}, None, [f'slotregel klopt niet met de lijst (afgekort of gewijzigd): {p}']
++        regels = regels[:-1]
++    lijst, fouten = {}, []
++    for n, regel in enumerate(regels, 1):
++        regel = regel.rstrip('\n')
++        if not regel.strip():
++            continue
++        m = REGEL.match(regel)
++        naam = m.group(3) if m else ''
++        if not m or (m.group(2) == '*' and slot is not None) or naam.startswith('/') or '..' in naam.split('/') or naam.startswith('#'):
++            fouten.append(f'lijst {p.name} regel {n} ongeldig: {regel[:80]!r}')
++        elif naam in lijst:
++            fouten.append(f'lijst {p.name}: dubbel {naam}')
++        else:
++            lijst[naam] = m.group(1)
++    return (lijst, soort, fouten) if not fouten else ({}, soort, fouten)
++
++
++def inhoud(map_: Path, negeer=None) -> dict:
++    """Alle bestanden en symlinks onder map_ (relatief pad -> Path), zonder wat negeer(rel) uitsluit."""
++    uit = {}
++    for d, mappen, bestanden in os.walk(map_):
++        mappen.sort()
++        for b in bestanden + [m for m in mappen if os.path.islink(os.path.join(d, m))]:
++            q = Path(d) / b
++            rel = q.relative_to(map_).as_posix()
++            if not (negeer and negeer(rel)):
++                uit[rel] = q
++    return uit
++
++
++def controleer(datamap, lijst, minimaal=1, *, slot=None, negeer=None, onbruikbaar=standaard_onbruikbaar, extra_mag=False,
++               verplicht=()) -> Uitslag:
++    """Toets een teruglevering. minimaal mag een getal zijn of een dict per slotsoort (bv. {'DATA': 0, 'DATA-TERUG': 1})."""
++    datamap = Path(datamap)
++    if not datamap.is_dir() or datamap.is_symlink():
++        return Uitslag({}, None, [f'datamap ontbreekt of is geen map: {datamap}'])
++    if isinstance(lijst, dict):
++        lijst_, soort, fouten = dict(lijst), None, []
++        if not lijst_:
++            fouten.append('lijst is leeg (0 regels)')
++    elif lijst is None:
++        return Uitslag({}, None, ['lijst ontbreekt'])
++    else:
++        lijst_, soort, fouten = lees_lijst(lijst, slot)
++    if fouten:
++        return Uitslag({}, soort, fouten)
++    m = minimaal.get(soort, 1) if isinstance(minimaal, dict) else minimaal
++    if m < 1 and soort is None:
++        m = 1                       # zonder slotregel is 0 bestanden nooit expliciet bedoeld: nooit GROEN op leeg
++    fouten += [f'niet gedekt door de lijst: {n}' for n in sorted(set(verplicht) - set(lijst_))]
++    if extra_mag:
++        aanwezig = {n: datamap / n for n in lijst_ if (datamap / n).is_file() or (datamap / n).is_symlink()}
++    else:
++        aanwezig = inhoud(datamap, negeer)
++        fouten += [f'extra bestand (niet in de lijst): {n}' for n in sorted(set(aanwezig) - set(lijst_))]
++    goed = []
++    for n in sorted(lijst_):
++        q = aanwezig.get(n)
++        if q is None:
++            fouten.append(f'ontbreekt: {n}')
++        elif q.is_symlink():
++            fouten.append(f'symlink: {n}')
++        elif not q.is_file():
++            fouten.append(f'geen gewoon bestand: {n}')
++        elif lijst_[n] is not None and sha256(q) != lijst_[n]:
++            fouten.append(f'wijkt af van de lijst, sha256 klopt niet: {n}')
++        else:
++            goed.append(n)
++    fouten += [f'symlink: {n}' for n, q in sorted(aanwezig.items()) if n not in lijst_ and q.is_symlink()]
++    bruikbaar = [n for n in goed if not (onbruikbaar and onbruikbaar(n))]
++    if len(bruikbaar) < m:
++        fouten.append(f'lege teruglevering: {len(bruikbaar)} bruikbare bestanden (minimaal {m}) in {datamap}')
++    return Uitslag(lijst_, soort, fouten)
+--- a/ax42-toezicht/toezicht-plaats.py
++++ b/ax42-toezicht/toezicht-plaats.py
+@@ -10,6 +10,8 @@
+ Regels (EISEN VERHUIS 02-12): --echt alleen buiten 04:00-08:30 (Europe/Amsterdam); sha256 van elk pakketbestand
+ tegen SHA256SUMS vóór elke stap; schrijven via tmp + mv; bij overschrijven eerst een reserve; elke root-actie via
+ 'sudo -n' (nooit interactief); er wordt geen geheim gelezen, geprint of als argument doorgegeven (alleen stat).
++De sha-controle van het pakket en de controle vóór terugzet zijn teruglevering.controleer (ax42-gedeeld, byte-gelijke kopie in dit
++pakket): een leeg, ontbrekend of onbruikbaar manifest (niets terug te zetten) is STOP, en dan blijven timers en diensten zoals ze zijn.
+ Proefhaken: TOEZICHT_TEST_WORTEL (alle doelpaden onder deze map, zonder sudo en chown), TOEZICHT_TEST_SYSTEMCTL,
+ TOEZICHT_NU, TOEZICHT_TEST_GH. Op de AX42 worden ze niet gezet.
+ """
+@@ -32,6 +34,9 @@
+     TZ = None
+ 
+ PAKKET = os.path.dirname(os.path.abspath(__file__))
++sys.path.insert(0, PAKKET)
++import teruglevering  # noqa: E402  gedeelde terugleveringscontrole (ax42-gedeeld/teruglevering.py; byte-gelijke kopie in dit pakket)
++
+ SUDO = ['sudo', '-n']
+ TIMERS = ['toezicht-ronde.timer', 'toezicht-uur.timer', 'toezicht-dag.timer', 'toezicht-stil.timer']
+ DIENSTEN = ['toezicht-ronde.service', 'toezicht-uur.service', 'toezicht-dag.service', 'toezicht-stil.service']
+@@ -109,28 +114,11 @@
+ 
+ 
+ def controleer_shas():
+-    lijst = os.path.join(PAKKET, 'SHA256SUMS')
+-    if not os.path.exists(lijst):
+-        raise Stop('SHA256SUMS ontbreekt in het pakket')
+-    gezien = set()
+-    with open(lijst, encoding='utf-8') as f:
+-        for r in f:
+-            r = r.strip()
+-            if not r:
+-                continue
+-            h, naam = r.split(None, 1)
+-            naam = naam.lstrip('*')
+-            p = os.path.join(PAKKET, naam)
+-            if not os.path.isfile(p):
+-                raise Stop(f'sha256: bestand ontbreekt: {naam}')
+-            if sha(p) != h:
+-                raise Stop(f'sha256 klopt niet: {naam}')
+-            gezien.add(naam)
+-    nodig = {b for b, _, _ in CODE + UNITS} | set(RULESETS) | {os.path.basename(__file__)}
+-    mist = sorted(nodig - gezien)
+-    if mist:
+-        raise Stop(f'niet gedekt door SHA256SUMS: {", ".join(mist)}')
+-    print(f'OK sha256: {len(gezien)} bestanden kloppen met SHA256SUMS')
++    nodig = {b for b, _, _ in CODE + UNITS} | set(RULESETS) | {os.path.basename(__file__), 'teruglevering.py'}
++    u = teruglevering.controleer(PAKKET, os.path.join(PAKKET, 'SHA256SUMS'), 1, extra_mag=True, verplicht=nodig)
++    if not u.groen:
++        raise Stop('SHA256SUMS: ' + '; '.join(u.fouten[:5]))
++    print(f'OK sha256: {len(u.lijst)} bestanden kloppen met SHA256SUMS')
+ 
+ 
+ def stat_eigenaar(p):
+@@ -292,7 +280,17 @@
+         mp = kand[-1]
+     with open(mp, encoding='utf-8') as f:
+         m = json.load(f)
+-    print(f'terugzetten van {p_kort(mp)} ({m["soort"]}, {len(m["bestanden"])} bestanden)')
++    print(f'terugzetten van {p_kort(mp)} ({m.get("soort")}, {len(m.get("bestanden") or [])} bestanden)')
++    # ax42-gedeeld: eerst toetsen wat er terug te zetten is (reserves en nieuw geplaatste bestanden); leeg = STOP, niets uitgezet
++    terug = {}
++    for b in m.get('bestanden') or []:
++        if b.get('reserve'):
++            terug[b['reserve'].lstrip('/')] = None
++        elif b.get('nieuw') and os.path.exists(doel(b['doel'])):
++            terug[b['doel'].lstrip('/')] = None
++    tl = teruglevering.controleer(doel('/'), terug, 1, extra_mag=True)
++    if not tl.groen:
++        raise Stop(f'{p_kort(mp)}: niets bruikbaars terug te zetten ({"; ".join(tl.fouten[:3])}); timers en diensten blijven zoals ze zijn')
+     st = stempel()
+     if m['soort'] == 'installeer':
+         u.doe(sudo() + systemctl() + ['disable', '--now'] + TIMERS)

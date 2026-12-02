@@ -1,0 +1,30 @@
+# TOEZICHT-dagsamenvatting als commit op één GitHub-tak (nooit main); pushen alleen met /etc/toezicht/push-akkoord.
+[Unit]
+Description=TOEZICHT dagsamenvatting naar de GitHub-tak
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=toezicht
+Group=toezicht
+EnvironmentFile=/etc/toezicht/toezicht.env
+Environment=TOEZICHT_DATA=/srv/toezicht/data TOEZICHT_STATE=/srv/toezicht/state
+Environment=HOME=/srv/toezicht/state/home PYTHONDONTWRITEBYTECODE=1
+Environment=TOEZICHT_PUSH_AKKOORD=/etc/toezicht/push-akkoord TOEZICHT_KNOWN_HOSTS=/etc/toezicht/github_known_hosts
+LoadCredential=toezicht-telegram:/etc/toezicht/telegram.env
+LoadCredential=deploykey:/etc/toezicht/deploykey
+ExecStart=/usr/bin/python3 /srv/toezicht/code/toezicht.py dag
+TimeoutStartSec=5min
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ReadWritePaths=/srv/toezicht/data /srv/toezicht/state
