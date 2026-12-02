@@ -1,0 +1,12 @@
+{
+ "schema": "topicgen-koppen/0.1",
+ "onderwerp": "Fixture terugval",
+ "wijze": "claude",
+ "herkomst": "claude -p (opus, claude3)",
+ "exit": 1,
+ "duur_s": 0,
+ "gevraagd": 0,
+ "koppen": {},
+ "genegeerd": [],
+ "fout": "geen leesbaar JSON-antwoord"
+}

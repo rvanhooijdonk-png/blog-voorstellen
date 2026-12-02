@@ -26,10 +26,22 @@ def laad(bron=None):
                          str(d/'vraag-opus.md')], dict(os.environ), d/'opus.json')
         return cmds
     topics.engine_cmds = engine_cmds
+    # De kopschrijver (koppen) roept de vaste CLI rechtstreeks aan; die ene aanroep gaat ook via de adapter
+    # (zonder tools), met de vraag die koppen zelf al in ruw/koppen-vraag.md schreef.
+    class Subprocess:
+        def __getattr__(self, naam):
+            return getattr(subprocess, naam)
+        def run(self, cmd, **kw):
+            if isinstance(cmd, list) and cmd[:2] == ['/opt/homebrew/bin/claude', '-p'] and '--allowedTools' not in cmd:
+                cmd = [sys.executable, '-B', str(Path(__file__).resolve()), '--claude-adapter',
+                       str(Path(kw['cwd'])/'koppen-vraag.md'), '--zonder-tools']
+                kw['env'] = dict(os.environ)
+            return subprocess.run(cmd, **kw)
+    topics.subprocess = Subprocess()
     return topics
 
 
-def claude(vraag_pad):
+def claude(vraag_pad, tools=True):
     hier = Path(__file__).resolve().parent
     starter_pad = hier.parent/'start/artikelstudio_ax42_start.py'
     if not starter_pad.is_file():
@@ -41,8 +53,8 @@ def claude(vraag_pad):
         child = {k:v for k,v in os.environ.items() if k not in
                  (*starter.SLEUTELS_CLAUDE3, 'CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR')}
         child.update({k:sl[k] for k in starter.SLEUTELS_CLAUDE3 if sl.get(k)})
-        r = subprocess.run([os.environ.get('ARTIKELSTUDIO_CLAUDE_BIN', 'claude'), '-p',
-                            '--model', 'opus', '--allowedTools', 'WebSearch WebFetch', '--output-format', 'json'],
+        r = subprocess.run([os.environ.get('ARTIKELSTUDIO_CLAUDE_BIN', 'claude'), '-p', '--model', 'opus',
+                            *(['--allowedTools', 'WebSearch WebFetch'] if tools else []), '--output-format', 'json'],
                            input=Path(vraag_pad).read_text(), text=True, capture_output=True, env=child, timeout=600)
         try:
             j = json.loads(r.stdout)
@@ -71,6 +83,6 @@ def claude(vraag_pad):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[1] == '--claude-adapter':
-        sys.exit(claude(sys.argv[2]))
+    if len(sys.argv) in (3, 4) and sys.argv[1] == '--claude-adapter' and sys.argv[3:] in ([], ['--zonder-tools']):
+        sys.exit(claude(sys.argv[2], tools=not sys.argv[3:]))
     sys.exit(laad().main())

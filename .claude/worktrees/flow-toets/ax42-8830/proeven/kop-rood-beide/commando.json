@@ -1,0 +1,24 @@
+{
+ "cmd": [
+  "zsh",
+  "/tmp/claude-501/ax42-http-2gzgql5u/topicgen/topics.zsh",
+  "Fixture terugval",
+  "--doelgroep",
+  "test",
+  "--doel",
+  "ketenproef",
+  "--uit",
+  "/tmp/claude-501/ax42-http-2gzgql5u/data/topics/sessies/x-fixture-terugval/taken/tk-32ea0872b556/uitvoer/run/fixture-terugval",
+  "--alleen",
+  "--poort",
+  "pragmatisch",
+  "--vermijd",
+  "/tmp/claude-501/ax42-http-2gzgql5u/afgekeurd.jsonl",
+  "--meer-zoals-dit",
+  "/tmp/claude-501/ax42-http-2gzgql5u/meer.jsonl",
+  "--selectie-min",
+  "6",
+  "--selectie-max",
+  "10"
+ ]
+}

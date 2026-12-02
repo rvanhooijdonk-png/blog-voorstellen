@@ -1,0 +1,1 @@
+{"voorstellen": [{"werktitel": "Synthetische tweede stem zonder bron", "invalshoek": "Uitsluitend fixture-invoer, geen publicatie", "scores": {}}]}

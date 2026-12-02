@@ -1,0 +1,47 @@
+{
+ "kaarten": [],
+ "selectie_ruw": [],
+ "sessie": "sessie-c814312941de",
+ "selectie": {
+  "poort": "pragmatisch",
+  "aangevuld": 0,
+  "tekort": 6,
+  "waarschuwing": "slechts 0 voorstellen halen de bronpoort en hebben een artikelinvalshoek (gewenst 6, maximum 10); 0 daarvan zijn aangevuld zonder alle eisen. De bronpoort blijft hard: er wordt niet verder opgevuld. Aanvullen met nieuw onderzoek: topics.zsh aanvul --runs <runs>",
+  "aantal_kandidaten": 1,
+  "datum": "2026-12-02",
+  "doelgroepvraag_wijze": "aannemelijk",
+  "gezakt_per_eis": {
+   "bronpoort": 1,
+   "doelgroepvraag": 0,
+   "dilemma": 1,
+   "artikel": 1,
+   "lezing": 1
+  },
+  "harde_eisen": [
+   "bronpoort",
+   "artikel"
+  ],
+  "score_eisen": [
+   "doelgroepvraag",
+   "dilemma",
+   "lezing"
+  ],
+  "geweigerd_zonder_bron": 0,
+  "weggelaten_geen_korte_kop": [],
+  "kopschrijver": {
+   "zonder_korte_kop": [],
+   "gedraaid": false,
+   "te_lang": []
+  }
+ },
+ "run": {
+  "wijze": "echt",
+  "naam": "fixture-terugval",
+  "meta": {
+   "onderwerp": "Fixture terugval",
+   "doelgroep": "test",
+   "doel": "ketenproef"
+  },
+  "let_op": null
+ }
+}

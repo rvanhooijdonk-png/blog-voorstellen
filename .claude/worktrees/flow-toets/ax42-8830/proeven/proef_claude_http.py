@@ -32,6 +32,9 @@ def run(a):
         shutil.copy2(ROOT/'proeven/route-bron/topics.py', code/'topics.py')
         # Ongewijzigde codelaag-topics.zsh (artikelstudio-fase1): de oude AX42-laag delegeert hiernaar via ARTIKELSTUDIO_TOPICS_ZSH.
         shutil.copy2(ROOT/'proeven/route-bron/topics.zsh', code/'topics.zsh')
+        if a.scenario=='beide':
+            # Tweede, synthetische stem (Gemini-procesgrens): de studio moet zonder Claude-stem doorwerken.
+            (code/'gemini_zoek.py').write_text("import json\nprint(json.dumps({'voorstellen':[{'werktitel':'Synthetische tweede stem zonder bron','invalshoek':'Uitsluitend fixture-invoer, geen publicatie','scores':{}}]}))\n")
         installer = load(a.pakket/'installeer-ax42-8830.py')
         shutil.copy2(a.pakket/'topics-ax42.zsh', tg/'topics.zsh')
         if 'topics-ax42.py' in installer.PAKKET_PLAATS:
@@ -53,11 +56,14 @@ account=os.environ.get('ANTHROPIC_API_KEY') or opslag or 'onbekend'
 # Soort: de engine-aanroep vraagt WebSearch/WebFetch; de kopschrijver (topics.py koppen) niet.
 soort='engine' if '--allowedTools' in sys.argv else 'koppen'
 with Path(%r).open('a') as f: f.write(json.dumps({'account':account,'soort':soort,'pid':os.getpid()})+'\\n')
-if account=='claude3':
+if account in %r:
  print(json.dumps({'is_error':True,'result':'rate limit','status':429}))
  sys.exit(1)
+if soort=='koppen':
+ print(json.dumps({'result':json.dumps({'koppen':[]})}))
+ sys.exit(0)
 print(json.dumps({'result':json.dumps({'voorstellen':[{'werktitel':'Synthetische ketenproef zonder bron','invalshoek':'Uitsluitend fixture-invoer, geen publicatie','scores':{}}]})}))
-''' % str(calls))
+''' % (str(calls), ('claude3','claude4') if a.scenario=='beide' else ('claude3',)))
         # Alleen procesgrens: vaste oude CLI en de configureerbare nieuwe CLI gaan
         # naar dezelfde foutinjector. Geen router, taak, selectie of resultaat vervangen.
         hook = t/'hook'; hook.mkdir()
@@ -89,7 +95,7 @@ s.serve_forever()
         env={'PATH':os.environ['PATH'],'HOME':str(home),'TMPDIR':str(t),'PYTHONDONTWRITEBYTECODE':'1',
              'PYTHONPATH':str(hook),'ARTIKELSTUDIO_CODE':str(code.parent),'ARTIKELSTUDIO_TOPICS_ZSH':str(code/'topics.zsh'),'ARTIKELSTUDIO_DATA':str(t/'data'),
              'CREDENTIALS_DIRECTORY':str(cred),'ARTIKELSTUDIO_CLAUDE_BIN':str(cli),
-             'ARTIKELSTUDIO_ENGINES':'opus','ARTIKELSTUDIO_BRONCONTROLE':'uit','ARTIKELSTUDIO_TELEGRAM_API':'http://127.0.0.1:9'}
+             'ARTIKELSTUDIO_ENGINES':'opus,gemini' if a.scenario=='beide' else 'opus','ARTIKELSTUDIO_BRONCONTROLE':'uit','ARTIKELSTUDIO_TELEGRAM_API':'http://127.0.0.1:9'}
         with (t/'server.log').open('w') as log:
             p=subprocess.Popen([sys.executable,'-B',str(launcher)],env=env,stdout=log,stderr=subprocess.STDOUT)
         try:
@@ -119,7 +125,7 @@ s.serve_forever()
             taskdir=t/'data/topics/sessies'/ant['sessie']/'taken'/ant['taak']
             out=taskdir/'uitvoer'
             for f in sorted(out.rglob('*')):
-                if f.is_file() and (f.name in ('topics.log','opus.err','opus.json','selectie.json','resultaat.json','KLAAR','commando.json')):
+                if f.is_file() and (f.name in ('topics.log','opus.err','opus.json','gemini.txt','koppen.json','kopschrijver.log','selectie.json','resultaat.json','KLAAR','commando.json')):
                     print('ARTEFACT',f.relative_to(out),f.read_text(),flush=True)
                     dest=a.bewijs/f.relative_to(out); dest.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(f,dest)
             calls.touch()
@@ -128,9 +134,10 @@ s.serve_forever()
             aanroepen=[json.loads(x) for x in calls.read_text().splitlines()]
             assert stand['taken'][0]['status']=='klaar','HTTP-taak niet klaar'
             assert [c['account'] for c in aanroepen if c['soort']=='engine']==['claude3','claude4'],'terugval niet uitgevoerd'
-            # Kopschrijver (topics.py koppen) roept de CLI buiten de adapter aan; zichtbaar melden, niet als groen meetellen.
+            # Kopschrijver (topics.py koppen): elke claude3-aanroep moet via de adapter op claude4 terugvallen.
             kop=[c['account'] for c in aanroepen if c['soort']=='koppen']
-            print('BEVINDING kopschrijver-aanroepen zonder terugval:',kop,flush=True)
+            print('kopschrijver-aanroepen:',kop,flush=True)
+            assert kop and kop==['claude3','claude4']*(len(kop)//2),'kopschrijver zonder terugval'
             for c in aanroepen:
                 try: os.kill(c['pid'],0)
                 except ProcessLookupError: continue
@@ -145,8 +152,13 @@ s.serve_forever()
             sel=json.loads((out/'selectie.json').read_text())
             assert sel['aantal_kandidaten']==1 and sel['selectie']==[],sel
             assert result['kaarten']==[] and result['selectie']['aantal_kandidaten']==1
-            assert 'stem=claude4' in next(out.rglob('opus.err')).read_text()
-            print('OK echte selectie: 1 kandidaat, bronpoort weigert; resultaat + KLAAR geldig',flush=True)
+            opus_err=next(out.rglob('opus.err')).read_text()
+            if a.scenario=='beide':
+                assert 'stem=geen reden=limiet' in opus_err and 'geen Claude-stem' in opus_err,opus_err
+                assert 'Synthetische tweede stem' in json.dumps(sel,ensure_ascii=False),'kandidaat niet van de tweede stem'
+            else:
+                assert 'stem=claude4' in opus_err,opus_err
+            print('OK scenario',a.scenario,'echte selectie: 1 kandidaat, bronpoort weigert; resultaat + KLAAR geldig',flush=True)
         finally:
             p.terminate(); p.wait(timeout=10)
             print('server gestopt',p.returncode,flush=True)
@@ -158,9 +170,10 @@ def main():
     ap.add_argument('--pakket',type=Path,default=ROOT)
     ap.add_argument('--log',type=Path,required=True)
     ap.add_argument('--bewijs',type=Path,required=True)
+    ap.add_argument('--scenario',choices=['limiet','beide'],default='limiet')
     a=ap.parse_args(); a.bewijs.mkdir(parents=True,exist_ok=True)
     with a.log.open('w') as f,contextlib.redirect_stdout(f),contextlib.redirect_stderr(f):
-        print('PROEF claude-http',flush=True)
+        print('PROEF claude-http scenario',a.scenario,'pakket',a.pakket,flush=True)
         try: run(a); rc=0
         except Exception: traceback.print_exc(); rc=1
         print('exitcode:',rc,flush=True)

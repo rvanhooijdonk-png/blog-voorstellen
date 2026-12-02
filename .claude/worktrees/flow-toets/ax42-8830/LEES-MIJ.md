@@ -343,3 +343,11 @@ CLI-fouten worden geschoond. Sleutels gaan alleen naar het gekozen CLI-kind.
 De installer is niet uitgevoerd. De bestaande beperking TOPICS_WIJZE=nep
 blijft gelden: deze correctie verklaart de volledige Linux-studio niet gereed.
 Kopschrijver en broncontrole zijn geen onderdeel van deze Opus-zoekstemfix.
+
+## Correctie claude-terugval-fix1 (kopschrijver, claude4)
+
+Ook de kopschrijver (topics.py koppen, en daarmee de kopschrijver die de studio
+alsnog draait) roept Claude nu via dezelfde adapter en claude_stem aan, zonder
+WebSearch/WebFetch. De wrapper leidt alleen die ene vaste CLI-aanroep om; de
+generator zelf is ongewijzigd. Bij twee limieten krijgt de kopschrijver een leeg
+antwoord en blijven de koppen ongewijzigd. De broncontrole valt hier buiten.
