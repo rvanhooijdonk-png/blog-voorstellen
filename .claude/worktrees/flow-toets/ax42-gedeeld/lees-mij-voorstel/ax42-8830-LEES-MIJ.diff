@@ -1,0 +1,36 @@
+--- ../ax42-8830/LEES-MIJ.md	2026-12-02 02:45:55
++++ lees-mij-voorstel/ax42-8830-LEES-MIJ.md	2026-12-02 06:32:08
+@@ -86,6 +86,8 @@
+ 
+ Doel op de AX42: `/srv/studio/tmp/overdracht/artikelstudio-cbce3cc0/`. Die map mag niet schrijfbaar zijn voor `studio`.
+ 
++Zet ook `ax42-gedeeld/rook_get_node.py` in `pakket/` (de rookproef zonder browser, stap 7). Node moet op de AX42 in het PATH staan; voor 8812 is dat al nodig (8812-LEES-MIJ stap 1).
++
+ ## 4. AX42 (VERHUIS): sha na de overdracht
+ 
+ ```
+@@ -181,8 +183,23 @@
+ 
+ Bij een lege staat zonder artikel meldt de proef dat. Draai hem dan met `--zonder-artikel` en houd die regel zichtbaar, of maak eerst één artikel aan via de studio.
+ 
+-**0 scriptfouten:** dat meet de **browserversie van WEBSITE**. Dit script zegt `BROWSER: niet gemeten`, en dat telt niet als 0 scriptfouten.
++**Scripts, zonder browser.** Op de AX42 staat geen chrome-headless-shell (VERHUIS 02-12, 06:3x). WEBSITE besloot daarom tot een rookproef zonder browser: `rook_get_node.py` uit `ax42-gedeeld`. Die doet per pagina een GET (alleen GET, nooit POST) en zet elk script door `node --check`: inline scripts en de `/static/*.js` van de server zelf. `type=application/json` en `application/ld+json` slaat hij over. Node komt uit het PATH; de proef logt het pad en de versie.
+ 
++```
++python3 -I /srv/studio/tmp/overdracht/artikelstudio-cbce3cc0/pakket/rook_get_node.py --profiel 8830
++python3 -I /srv/studio/tmp/overdracht/artikelstudio-cbce3cc0/pakket/rook_get_node.py --profiel 8812
++```
++
++Wat er gemeten wordt:
++- voor 8830: het startscherm `/`, `/import/`, `/gezond`, `/api/board`, `/api/start`, `/api/topics`, `/api/taaksoorten` en `/api/sessie`, plus per artikel `/a/<slug>/`, `/a/<slug>/onderzoek`, `/a/<slug>/outline`, `/a/<slug>/werkplek/`, `/api/a/<slug>` en `/api/a/<slug>/log`;
++- voor 8812: de 9 pagina's uit het 8812-pakket (LEES-MIJ stap 8).
++
++Verwacht per profiel `ROOK GROEN` (exit 0). De `<slug>` is `--slug`, anders het eerste artikel uit `GET /api/board`. Bij een lege staat zonder artikel meldt de proef dat en eindigt hij ROOD. Draai hem dan met `--zonder-artikel` en houd die regel zichtbaar, of maak eerst één artikel aan via de studio.
++
++`/api/import/overzicht` staat niet in de lijst van `rook_get_node.py`, want op een verse staat geeft die route 409. `rookproef-8830.py` hierboven meet hem wel.
++
++Wat `node --check` niet meet: fouten die pas optreden als het script in een browser draait. Ontbreekt `node` in het PATH, dan meldt de proef `NODE FOUT` en eindigt hij op `ROOK ROOD`.
++
+ **Herstart en journal:**
+ 
+ ```

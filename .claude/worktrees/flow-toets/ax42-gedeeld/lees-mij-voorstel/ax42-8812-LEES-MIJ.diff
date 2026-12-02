@@ -1,0 +1,90 @@
+--- ../ax42-8812/LEES-MIJ.md	2026-12-02 02:47:12
++++ lees-mij-voorstel/ax42-8812-LEES-MIJ.md	2026-12-02 06:31:57
+@@ -55,7 +55,7 @@
+ 
+ - `indeling.py controleer` bekijkt de code en de data.
+ - Installatiestap 13 bekijkt de overlay en doet een schrijfproef.
+-- `rookproef-8812.py` bekijkt de 9 pagina's.
++- `rook_get_node.py` bekijkt de 9 pagina's: GET 200 en elk script door `node --check`, zonder browser.
+ 
+ Zie stap 5 en 8 hieronder.
+ 
+@@ -140,6 +140,7 @@
+ | `~/toezicht-gereedschap/verhuis-8812/498ed08d/data/` (inhoud: `trends-v2b/…`, `<maker>/uit/…`) | `/srv/studio/data/werkplek/boven/` |
+ | `~/toezicht-gereedschap/verhuis-8812/498ed08d/CODE.sha256` en `DATA.sha256` | `/srv/studio/code/pakket-werkplek-8812/lijsten/` |
+ | dit pakket (zonder `vervallen-v1/`) | `/srv/studio/code/pakket-werkplek-8812/` |
++| `ax42-gedeeld/rook_get_node.py` (de rookproef zonder browser, stap 8) | `/srv/studio/code/pakket-werkplek-8812/rook_get_node.py` |
+ 
+ Controleer daarna op de AX42, als root:
+ 
+@@ -202,40 +203,42 @@
+ 
+ Alleen `werkplek-code.conf` wijkt in de overlay af van het manifest. Dat hoort zo: de AX42-laag dekt hem af.
+ 
+-**GET-rookproef op 127.0.0.1:8812.**
++**GET-rookproef op 127.0.0.1:8812, zonder browser.**
+ 
++Op de AX42 staat geen chrome-headless-shell (VERHUIS 02-12, 06:3x). WEBSITE besloot daarom tot een rookproef zonder browser: `rook_get_node.py` uit `ax42-gedeeld`. Die doet per pagina een GET (alleen GET, nooit POST) en zet elk inline script door `node --check`. Scripts met `type=application/json` of `application/ld+json` slaat hij over. Externe scripts van 8812 zelf, zoals `/werkplek-nieuwsbrief.js`, haalt hij ook op en controleert hij ook. Node komt uit het PATH; de proef logt het pad en de versie.
++
+ ```
+ cd /srv/studio/code/pakket-werkplek-8812
+-python3 -I rookproef-8812.py --poort 8812 --chrome-proef /srv/studio/code/werkplek/trends-v2b --chrome <pad naar chrome-headless-shell op de AX42>
++python3 -I rook_get_node.py --profiel 8812
++journalctl -u werkplek-8812 --since '-5 min' -o cat | grep -c 'Traceback (most recent call last)'
+ ```
+ 
+ Verwacht:
+-- `ROOKPROEF HTTP: 9/9 pagina's 200`;
+-- `ROOKPROEF BROWSER: 9/9 pagina's met 0 scriptfouten`;
+-- `ROOKPROEF GROEN`.
++- `node: <pad> v<versie>`;
++- per pagina `PAGINA OK` en per script `OK   node --check`;
++- `ROOK http://127.0.0.1:8812: 9/9 pagina's 200 zonder scriptfout (node --check); 0 fouten`;
++- `ROOK GROEN` (exit 0);
++- `0` tracebacks in het journal. Een traceback is rood, ook als de pagina's 200 geven.
+ 
+-De 9 pagina's zijn:
++De 9 pagina's (lijst van WEBSITE, 02-12) zijn:
+ - `/module-werkplek.html`
+-- `/module-werkplek-v1.html`
++- `/module-werkplek-v2.html`
++- `/uiting-nieuwsbrief.html?naam=nieuwsbrief-nl`
++- `/uiting-nieuwsbrief.html?naam=nieuwsbrief-en`
++- `/werkboard-demo.html` (de socialroute die Node nodig heeft)
+ - `/publicatieboard.html`
+-- `/uiting-nieuwsbrief.html`
+-- `/uiting-social.html`
+-- `/uiting-video.html`
+-- `/uiting-ebook.html`
+-- `/nieuwsbrief-afmaken.html`
+ - `/archief`
++- `/nieuwsbrief-afmaken.html`
++- `/artikelen` (JSON: alleen 200, geen scripts)
+ 
+-De lijst van WEBSITE 22:1x heb ik niet teruggevonden. Wijkt die af, geef dan de juiste lijst mee met `--pagina` (herhaalbaar).
++Een andere lijst geef je mee met `--pagina` (herhaalbaar) of `--lijst <bestand>` (één pad per regel).
+ 
+-Zonder `--chrome-proef` meet de proef alleen HTTP en meldt hij `BROWSER: niet gemeten`. Dat telt niet als 0 scriptfouten.
++Wat `node --check` niet meet: fouten die pas optreden als het script in een browser draait. `rook_get_node.py` meldt dat zelf als `BROWSER: niet gebruikt`.
+ 
+-**De socialroute die Node nodig heeft:**
+-```
+-python3 -I rookproef-8812.py --poort 8812 --pagina /werkboard-demo.html
+-journalctl -u werkplek-8812 --since '-5 min' -o cat | grep -c 'Traceback (most recent call last)'
+-```
+-Verwacht `ROOKPROEF GROEN` en `0`. Een traceback in het journal is rood, ook als de pagina's 200 geven.
++Ontbreekt `node` in het PATH, dan meldt de proef `NODE FOUT` en eindigt hij op `ROOK ROOD`.
+ 
++`rookproef-8812.py` met `--chrome-proef` is op de AX42 vervallen.
++
+ **B2 bevat geen code:**
+ ```
+ python3 -I indeling.py controleer --code /srv/studio/code/werkplek-498ed08d --data /srv/studio/data/werkplek/boven --lijsten lijsten --manifest bron-498ed08d/MANIFEST.sha256 --data-bestaand
+@@ -341,6 +344,6 @@
+ 
+   Op de AX42 bewijzen installatiestap 12 en 13 dit pas echt.
+ - **Schrijven onder `ProtectSystem=strict`:** of de dienst via de overlay naar de upperdir kan schrijven, toetst stap 13 met `systemd-run` en dezelfde afscherming. Is die stap rood, dan heeft dit pakket geen terugval: meld het aan TOEZICHT.
+-- **De browserrookproef op de AX42 heeft een chrome-headless-shell nodig.** Is die er niet, dan blijft "0 scriptfouten" daar open. HTTP 200 wordt wel gemeten.
++- **Geen browserrookproef op de AX42.** Daar staat geen chrome-headless-shell. De rookproef is daarom `rook_get_node.py`: GET 200 plus `node --check` per script. Die vindt syntaxfouten, maar geen fouten die pas in de browser optreden.
+ - **De WP-koppeling (Naar WP)** gebruikt standaardpaden onder `/Users/richardvanhooijdonk/Developer/weblog-onderhoud` (werkplek_server.py:1670-1671). Die bestaan niet op de AX42. Daar werkt deze knop dus niet; hij geeft "kon niet". Dat is niet in dit pakket opgelost.
+ - **De SEO-inbox** staat op de AX42 in `/srv/studio/data/werkplek/seo-inbox`. Wie die daar leest (blog-seo-geo), is nog niet geregeld. Bij het terugzetten gaan de berichten wel mee naar de Mac-inbox (stap 10).
