@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Plaatsen en terugzetten van TOEZICHT op de AX42 (golf C). Voor VERHUIS; standaard DROOG.
 
-  toezicht-plaats.py installeer [--echt] [--aan]       code + units naar de AX42, optioneel timers aan
-  toezicht-plaats.py keten --dienst NAAM [--echt]      dead-man-stap als drop-in in de bestaande keten-dienst
+  toezicht-plaats.py installeer [--echt] [--aan]       code + units naar de AX42 (met de stil-wekker), optioneel timers aan
   toezicht-plaats.py terugzet [--echt] [--manifest P]  laatste installatie terugdraaien (reserves terug)
+  toezicht-plaats.py tak-check --repo E/R --tak T      leest de GitHub-rulesets (gh api, alleen lezen): deploy key alleen op T
+  toezicht-plaats.py tak-weigerproef --repo URL --tak T [--echt]
+                                                       push met de deploy key naar een ANDERE tak en een tag: moet geweigerd worden
 
 Regels (EISEN VERHUIS 02-12): --echt alleen buiten 04:00-08:30 (Europe/Amsterdam); sha256 van elk pakketbestand
 tegen SHA256SUMS vóór elke stap; schrijven via tmp + mv; bij overschrijven eerst een reserve; elke root-actie via
 'sudo -n' (nooit interactief); er wordt geen geheim gelezen, geprint of als argument doorgegeven (alleen stat).
 Proefhaken: TOEZICHT_TEST_WORTEL (alle doelpaden onder deze map, zonder sudo en chown), TOEZICHT_TEST_SYSTEMCTL,
-TOEZICHT_NU. Op de AX42 worden ze niet gezet.
+TOEZICHT_NU, TOEZICHT_TEST_GH. Op de AX42 worden ze niet gezet.
 """
 import argparse
 import datetime as dt
@@ -31,8 +33,8 @@ except Exception:  # pragma: no cover
 
 PAKKET = os.path.dirname(os.path.abspath(__file__))
 SUDO = ['sudo', '-n']
-TIMERS = ['toezicht-ronde.timer', 'toezicht-uur.timer', 'toezicht-dag.timer']
-DIENSTEN = ['toezicht-ronde.service', 'toezicht-uur.service', 'toezicht-dag.service']
+TIMERS = ['toezicht-ronde.timer', 'toezicht-uur.timer', 'toezicht-dag.timer', 'toezicht-stil.timer']
+DIENSTEN = ['toezicht-ronde.service', 'toezicht-uur.service', 'toezicht-dag.service', 'toezicht-stil.service']
 CODE = [('toezicht.py', '/srv/toezicht/code/toezicht.py', '0644'),
         ('ronde-prompt.md', '/srv/toezicht/code/ronde-prompt.md', '0644')]
 UNITS = [(f'units/{n}', f'/etc/systemd/system/{n}', '0644') for n in DIENSTEN + TIMERS]
@@ -43,7 +45,7 @@ MAPPEN = [('/srv/toezicht', '0755', 'root'), ('/srv/toezicht/code', '0755', 'roo
 GEHEIMEN = ['/etc/claude/claude1.env', '/etc/claude/claude4.env', '/etc/toezicht/telegram.env', '/etc/toezicht/deploykey']
 OPENBAAR = ['/etc/toezicht/toezicht.env', '/etc/toezicht/github_known_hosts']
 VERPLICHT_ENV = ['TOEZICHT_CLAUDE_BIN', 'TOEZICHT_DAG_REPO', 'TOEZICHT_DAG_TAK']
-STIL_DROPIN = 'units/keten-toezicht-stil.conf'
+RULESETS = ['github/ruleset-buiten-dagtak.json', 'github/ruleset-dagtak.json', 'github/ruleset-geen-tags.json']
 
 
 class Stop(Exception):
@@ -124,7 +126,7 @@ def controleer_shas():
             if sha(p) != h:
                 raise Stop(f'sha256 klopt niet: {naam}')
             gezien.add(naam)
-    nodig = {b for b, _, _ in CODE + UNITS} | {STIL_DROPIN, os.path.basename(__file__)}
+    nodig = {b for b, _, _ in CODE + UNITS} | set(RULESETS) | {os.path.basename(__file__)}
     mist = sorted(nodig - gezien)
     if mist:
         raise Stop(f'niet gedekt door SHA256SUMS: {", ".join(mist)}')
@@ -275,32 +277,6 @@ def cmd_installeer(a):
     return 0
 
 
-def cmd_keten(a):
-    u = Uitvoer(a.echt)
-    if a.echt:
-        ok, tijd = venster_ok()
-        if not ok:
-            raise Stop(f'--echt geweigerd om {tijd}: niet tussen 04:00 en 08:30')
-    controleer_shas()
-    dienst = a.dienst[:-8] if a.dienst.endswith('.service') else a.dienst
-    if not dienst or '/' in dienst or dienst.startswith('toezicht-'):
-        raise Stop(f'ongeldige keten-dienst: {a.dienst!r}')
-    if not test_wortel():
-        r = subprocess.run(['systemctl', 'cat', f'{dienst}.service'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if r.returncode != 0:
-            raise Stop(f'keten-dienst {dienst}.service bestaat niet')
-    st = stempel()
-    map_ = f'/etc/systemd/system/{dienst}.service.d'
-    u.doe(sudo() + ['install', '-d', '-m', '0755'] + ([] if test_wortel() else ['-o', 'root', '-g', 'root']) + [doel(map_)])
-    manifest = []
-    plaats_bestand(u, STIL_DROPIN, f'{map_}/toezicht-stil.conf', '0644', st, manifest)
-    schrijf_manifest(u, manifest, st, f'keten-{dienst}')
-    u.doe(sudo() + systemctl() + ['daemon-reload'])
-    print(f'controleer het ritme van de keten-timer: systemctl list-timers --all | grep {dienst}')
-    print('KLAAR keten ' + ('ECHT' if a.echt else 'DROOG (niets gewijzigd)'))
-    return 0
-
-
 def cmd_terugzet(a):
     u = Uitvoer(a.echt)
     if a.echt:
@@ -343,21 +319,118 @@ def cmd_terugzet(a):
     return 0
 
 
+def controleer_rulesets(rulesets, tak):
+    """Fouten (lijst) als de actieve GitHub-rulesets de deploy key niet tot refs/heads/<tak> beperken. Rulesets tellen op:
+    nodig zijn (1) alle takken behalve <tak>: creation, update, deletion, non_fast_forward; (2) <tak> zelf: deletion,
+    non_fast_forward; (3) alle tags: creation, update, deletion. Een DeployKey als bypass maakt een ruleset ongeldig."""
+    eigen = f'refs/heads/{tak}'
+    eisen = [('alle takken behalve ' + tak, 'branch', lambda inc, exc: '~ALL' in inc and set(exc) == {eigen},
+              {'creation', 'update', 'deletion', 'non_fast_forward'}),
+             ('de tak ' + tak + ' zelf', 'branch', lambda inc, exc: (eigen in inc or '~ALL' in inc) and eigen not in exc,
+              {'deletion', 'non_fast_forward'}),
+             ('alle tags', 'tag', lambda inc, exc: '~ALL' in inc and not exc, {'creation', 'update', 'deletion'})]
+    fouten = []
+    for naam, doelsoort, dekt, regels in eisen:
+        gedekt = set()
+        for r in rulesets:
+            if r.get('enforcement') != 'active' or r.get('target') != doelsoort:
+                continue
+            bypass = r.get('bypass_actors')
+            if bypass is None or any(b.get('actor_type') == 'DeployKey' for b in bypass):
+                continue
+            ref = (r.get('conditions') or {}).get('ref_name') or {}
+            if dekt(ref.get('include') or [], ref.get('exclude') or []):
+                gedekt |= {x.get('type') for x in r.get('rules') or []}
+        mist = sorted(regels - gedekt)
+        if mist:
+            fouten.append(f'ruleset voor {naam} mist (actief, zonder DeployKey-bypass): {", ".join(mist)}')
+    return fouten
+
+
+def cmd_tak_check(a):
+    gh = [os.environ.get('TOEZICHT_TEST_GH', 'gh'), 'api']
+
+    def lees_api(pad):
+        p = subprocess.run(gh + [pad], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
+        if p.returncode != 0:
+            raise Stop(f'gh api {pad} gaf exit {p.returncode}: {p.stdout.decode("utf-8", "replace").strip()[:200]}')
+        return json.loads(p.stdout.decode('utf-8') or 'null')
+
+    lijst = lees_api(f'repos/{a.repo}/rulesets') or []
+    rulesets = [lees_api(f'repos/{a.repo}/rulesets/{r["id"]}') for r in lijst]
+    print(f'{len(rulesets)} ruleset(s) gelezen van {a.repo}')
+    fouten = controleer_rulesets(rulesets, a.tak)
+    for f in fouten:
+        print('NIET KLAAR', f)
+    if fouten:
+        print('STOP: deploy key niet tot één tak beperkt; zet geen push-akkoord')
+        return 1
+    print(f'KLAAR tak-check: deploy key kan alleen naar refs/heads/{a.tak} (geen andere tak, geen tag, niet wissen of forceren)')
+    return 0
+
+
+def cmd_tak_weigerproef(a):
+    """Push met de deploy key naar een andere tak en een tag. Beide moeten worden geweigerd; de eigen tak wordt niet aangeraakt."""
+    st = stempel()
+    refs = [f'refs/heads/toezicht-weigerproef-{st}', f'refs/tags/toezicht-weigerproef-{st}']
+    if a.tak in ('', 'main', 'master') or any(r == f'refs/heads/{a.tak}' for r in refs):
+        raise Stop(f'ongeldige tak {a.tak!r}')
+    sleutel = doel('/etc/toezicht/deploykey')
+    kh = doel('/etc/toezicht/github_known_hosts')
+    ssh = (f'ssh -i {sleutel} -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes '
+           f'-o UserKnownHostsFile={kh}')
+    if not a.echt:
+        for r in refs:
+            print(f'DROOG zou doen: git push {a.repo} <lege proefcommit>:{r} (met de deploy key; verwacht: geweigerd)')
+        print('KLAAR tak-weigerproef DROOG (niets gepusht)')
+        return 0
+    w = tempfile.mkdtemp(prefix='toezicht-weigerproef-')
+    try:
+        g = ['git', '-C', w, '-c', 'commit.gpgsign=false', '-c', 'user.name=TOEZICHT weigerproef',
+             '-c', 'user.email=toezicht@ax42.invalid', '-c', 'safe.directory=*']
+        subprocess.run(g + ['init', '-q'], check=True)
+        subprocess.run(g + ['commit', '-q', '--allow-empty', '-m', 'TOEZICHT weigerproef (mag niet aankomen)'], check=True)
+        doorgelaten = []
+        for r in refs:
+            p = subprocess.run(sudo() + ['env', f'GIT_SSH_COMMAND={ssh}', 'GIT_TERMINAL_PROMPT=0'] + g +
+                               ['push', '--porcelain', a.repo, f'HEAD:{r}'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               timeout=120)
+            uit = p.stdout.decode('utf-8', 'replace').strip().replace('\n', ' | ')[:300]
+            if p.returncode == 0:
+                doorgelaten.append(r)
+                print(f'FOUT push naar {r} werd TOEGELATEN: {uit}')
+            else:
+                print(f'OK push naar {r} geweigerd (exit {p.returncode}): {uit}')
+        if doorgelaten:
+            print('NIET KLAAR de deploy key kan buiten de dagtak schrijven; verwijder met de hand: ' +
+                  ' '.join(f'git push {a.repo} :{r}' for r in doorgelaten))
+            return 1
+        print(f'KLAAR tak-weigerproef: andere tak en tag geweigerd; refs/heads/{a.tak} niet aangeraakt')
+        return 0
+    finally:
+        shutil.rmtree(w, ignore_errors=True)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='TOEZICHT plaatsen/terugzetten op de AX42 (standaard droog)')
     sub = ap.add_subparsers(dest='cmd', required=True)
     i = sub.add_parser('installeer')
     i.add_argument('--echt', action='store_true')
     i.add_argument('--aan', action='store_true')
-    k = sub.add_parser('keten')
-    k.add_argument('--dienst', required=True)
-    k.add_argument('--echt', action='store_true')
     t = sub.add_parser('terugzet')
     t.add_argument('--echt', action='store_true')
     t.add_argument('--manifest')
+    c = sub.add_parser('tak-check')
+    c.add_argument('--repo', required=True, help='eigenaar/repo op GitHub')
+    c.add_argument('--tak', required=True)
+    w = sub.add_parser('tak-weigerproef')
+    w.add_argument('--repo', required=True, help='git-URL van de dagrepo (git@github.com:eigenaar/repo.git)')
+    w.add_argument('--tak', required=True)
+    w.add_argument('--echt', action='store_true')
     a = ap.parse_args(argv)
     try:
-        return {'installeer': cmd_installeer, 'keten': cmd_keten, 'terugzet': cmd_terugzet}[a.cmd](a)
+        return {'installeer': cmd_installeer, 'terugzet': cmd_terugzet, 'tak-check': cmd_tak_check,
+                'tak-weigerproef': cmd_tak_weigerproef}[a.cmd](a)
     except Stop as e:
         print(f'STOP: {e}')
         return 2

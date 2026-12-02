@@ -7,8 +7,9 @@ Subcommando's (elk door een eigen systemd-timer gestart, behalve 'stil'):
   uur    elk uur: uurmelding via Telegram (de tekst die de ronde in data/uurmelding.md zette, plus een telling).
   dag    23:50 (Europe/Amsterdam): dagsamenvatting als commit op één GitHub-tak, met geheimenfilter vóór de commit;
          pushen alleen als het akkoordbestand van Richard bestaat, nooit naar main/master.
-  stil   dead-man-switch, als extra stap in de bestaande keten-timer (niet in TOEZICHT zelf):
-         hartslag ouder dan 45 min -> Telegram 'TOEZICHT stil sinds <tijd>', hooguit 1 bericht per 3 uur.
+  stil   dead-man-switch, eigen toezicht-stil.timer (elke 15 min, eigen DynamicUser, los van de keten-timer, zodat
+         hij ook tijdens de PAUZE van de keten blijft tikken): hartslag ouder dan 45 min -> Telegram
+         'TOEZICHT stil sinds <tijd>', hooguit 1 bericht per 3 uur.
 
 Geheimen komen alleen uit $CREDENTIALS_DIRECTORY (systemd LoadCredential=). Ze gaan nooit naar argv, log of uitvoer:
 de Telegram-token staat alleen in de URL van het HTTP-verzoek, claude-sleutels alleen in de omgeving van het kindproces.
@@ -38,6 +39,10 @@ TELEGRAM_MAX = 3800           # Telegram kapt bij 4096 tekens; ruimte voor de ko
 VERBODEN_TAKKEN = {'main', 'master', 'head', ''}
 
 GEHEIM_PATRONEN = [
+    # privésleutel als heel blok (PEM, OpenSSH, PGP), ook zonder END-regel als de tekst is afgekapt
+    re.compile(r'-----BEGIN ([A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*)-----.*?(?:-----END \1-----|\Z)', re.S),
+    # losse OpenSSH-sleutelregels zonder kop ('openssh-key-v1' in base64), plus de base64-regels die erop volgen
+    re.compile(r'b3BlbnNzaC1rZXktdjE[A-Za-z0-9+/=]*(?:[ \t]*\r?\n[ \t]*[A-Za-z0-9+/=]{16,})*'),
     re.compile(r'\b\d{8,10}:[A-Za-z0-9_-]{35}\b'),                 # Telegram-bottoken
     re.compile(r'sk-ant-[A-Za-z0-9_-]{16,}'),                       # Anthropic
     re.compile(r'\bsk-[A-Za-z0-9_-]{20,}'),                         # OpenAI-achtig
@@ -45,7 +50,6 @@ GEHEIM_PATRONEN = [
     re.compile(r'\bgithub_pat_[A-Za-z0-9_]{20,}'),
     re.compile(r'\bAKIA[0-9A-Z]{16}\b'),                            # AWS
     re.compile(r'\bAIza[0-9A-Za-z_-]{35}\b'),                       # Google API
-    re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----'),
     re.compile(r'(?i)\b(?:token|secret|password|wachtwoord|api[_-]?key)\b\s*[:=]\s*["\']?[^\s"\']{8,}'),
 ]
 
@@ -139,7 +143,8 @@ def credential(naam):
 
 
 def geheime_waarden():
-    """Letterlijke waarden uit alle geladen credentials (>= 8 tekens), om ook onbekende tokenvormen weg te filteren."""
+    """Letterlijke waarden uit alle geladen credentials (>= 8 tekens), om ook onbekende tokenvormen weg te filteren.
+    Een sleutelbestand (deploy key, geen KEY=VALUE) levert elke regel van het blok, zodat ook een los geplakte regel wegvalt."""
     d = os.environ.get('CREDENTIALS_DIRECTORY')
     uit = set()
     if not d or not os.path.isdir(d):
@@ -147,6 +152,11 @@ def geheime_waarden():
     for naam in os.listdir(d):
         p = os.path.join(d, naam)
         try:
+            with open(p, encoding='utf-8', errors='replace') as f:
+                inhoud = f.read()
+            if 'PRIVATE KEY' in inhoud:
+                uit.update(r.strip() for r in inhoud.splitlines() if len(r.strip()) >= 16 and not r.startswith('-----'))
+                continue
             for v in lees_env_bestand(p).values():
                 if len(v) >= 8:
                     uit.add(v)
@@ -328,6 +338,17 @@ def cmd_uur(a):
 
 # ---------- dag ----------
 
+# pre-push-hook in de dagrepo: git zelf weigert elke push naar een andere ref dan refs/heads/<tak> en elke verwijdering.
+# GitHub-zijde: de rulesets in github/ (gecontroleerd met toezicht-plaats.py tak-check en tak-weigerproef).
+PRE_PUSH = '''#!/bin/sh
+# Geplaatst door toezicht.py dag: alleen naar refs/heads/TAK, nooit een tak of tag verwijderen.
+while read lref lsha rref rsha; do
+  if [ "$rref" != "refs/heads/TAK" ]; then echo "TOEZICHT pre-push: geweigerd: $rref (alleen refs/heads/TAK)" >&2; exit 1; fi
+  case "$lsha" in *[!0]*) ;; *) echo "TOEZICHT pre-push: verwijderen geweigerd: $rref" >&2; exit 1;; esac
+done
+exit 0
+'''
+
 def git(repo, *args, env=None, check=True):
     p = subprocess.run(['git', '-C', repo, '-c', 'commit.gpgsign=false'] + list(args),
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
@@ -401,6 +422,8 @@ def cmd_dag(a):
         git(repo, 'checkout', '-q', '-b', tak, env=env)
         if remote:
             git(repo, 'remote', 'add', 'origin', remote, env=env)
+    hooks = os.path.join(repo, '.git', 'hooks')
+    schrijf_atomair(os.path.join(hooks, 'pre-push'), PRE_PUSH.replace('TAK', tak), 0o755)
     _, huidig = git(repo, 'symbolic-ref', '--short', 'HEAD', env=env)
     if huidig.strip() != tak:
         raise RuntimeError(f'dagrepo staat op {huidig.strip()!r}, verwacht {tak!r}')
@@ -431,7 +454,7 @@ def cmd_dag(a):
     git(repo, 'commit', '-q', '-m', f'TOEZICHT dagsamenvatting {datum}', env=env)
     _, sha = git(repo, 'rev-parse', '--short', 'HEAD', env=env)
     if akkoord and remote:
-        git(repo, 'push', '-q', 'origin', f'HEAD:refs/heads/{tak}', env=env)
+        git(repo, '-c', f'core.hooksPath={hooks}', 'push', '-q', 'origin', f'HEAD:refs/heads/{tak}', env=env)
         meld('dag', f'Dagsamenvatting {datum} staat op tak {tak} ({sha.strip()}).')
     else:
         meld('dag', f'Dagsamenvatting {datum} is lokaal vastgelegd op tak {tak} ({sha.strip()}); niet gepusht, want er is geen akkoord.')
@@ -439,7 +462,7 @@ def cmd_dag(a):
     return 0
 
 
-# ---------- stil (dead-man-switch, in de keten-timer) ----------
+# ---------- stil (dead-man-switch, eigen timer toezicht-stil.timer) ----------
 
 def lees_hartslag(p):
     try:

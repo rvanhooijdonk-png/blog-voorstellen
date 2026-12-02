@@ -115,9 +115,21 @@ def sha256(p):
     return h.hexdigest()
 
 
-def lees_lijst(p):
+def lees_lijst(p, slot=None):
+    """fix1: met slot='DATA' moet de lijst eindigen op de slotregel van indeling-8830.py (aantal + inhoud-sha); anders ROOD."""
+    tekst = Path(p).read_text(encoding='utf-8')
+    if slot:
+        regels = [r for r in tekst.splitlines(keepends=True)]
+        while regels and not regels[-1].strip():
+            regels.pop()
+        romp = ''.join(regels[:-1])
+        n = sum(1 for r in romp.splitlines() if r.strip())
+        verwacht = f'# slot {slot}: {n} bestanden, inhoud-sha256 {hashlib.sha256(romp.encode()).hexdigest()}'
+        if not regels or regels[-1].rstrip('\n') != verwacht:
+            rood(f'{Path(p).name}: geen kloppende slotregel (leeg, afgekort of gewijzigd)')
+        tekst = romp
     uit = {}
-    for regel in Path(p).read_text(encoding='utf-8').splitlines():
+    for regel in tekst.splitlines():
         if regel.strip():
             h, sep, naam = regel.partition('  ')
             if not sep or not re.fullmatch(r'[0-9a-f]{64}', h) or naam.startswith('/') or '..' in naam.split('/'):
@@ -230,7 +242,7 @@ def overdracht(o):
         if not (o / naam).exists():
             rood(f'overdracht: {o / naam} ontbreekt')
     n_code = vergelijk(o / 'code', lees_lijst(o / 'CODE.sha256'), 'CODE')
-    dl = lees_lijst(o / 'DATA.sha256')
+    dl = lees_lijst(o / 'DATA.sha256', slot='DATA')
     n_data = vergelijk(o / 'data', dl, 'DATA') if (o / 'data').is_dir() else (0 if not dl else rood('overdracht: data/ ontbreekt'))
     if [n for n in dl if Path(n).suffix in CODE_EXT]:
         rood('overdracht: code in de data')
@@ -461,7 +473,7 @@ def installeer(a):
             if (o / 'data').is_dir():
                 kopieer_boom(o / 'data', tmp)
             tmp.mkdir(exist_ok=True)
-            vergelijk(tmp, lees_lijst(o / 'DATA.sha256'), 'DATA (na plaatsen)')
+            vergelijk(tmp, lees_lijst(o / 'DATA.sha256', slot='DATA'), 'DATA (na plaatsen)')
             zet_rechten(tmp, GEBRUIKER, GEBRUIKER, 0o750, 0o640)
             os.rename(tmp, STAAT)
             groen(f'{STAAT}: {n_data} bestanden, sha na plaatsen = DATA.sha256')

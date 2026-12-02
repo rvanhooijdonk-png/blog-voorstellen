@@ -7,9 +7,14 @@
 --echt alleen buiten 04:00-08:30 (Europe/Amsterdam). Niet-interactief (sudo -n). Exit 0 = GROEN, 1 = ROOD, 2 = verkeerd gebruik.
 
 uit (terug naar de Mac-route, LEES-MIJ stap 9):
-  1 tijdvenster  2 root  3 dienst stop + disable; 8830 vrij; geen studioproces meer met de code van de artikelstudio
-  4 unit opzij: /etc/systemd/system/artikelstudio-8830.service -> /etc/systemd/system/opzij-artikelstudio-8830-<tijd>/ (mv) + daemon-reload
-  5 DATA-TERUG.sha256 van /srv/studio/data/artikelstudio in /srv/studio/tmp/overdracht/artikelstudio-terug-<tijd>/ (tmp + mv)
+  1 tijdvenster  2 root
+  3 bronstaat VOOR het stoppen (fix1, Astra NO_GO): /srv/studio/data/artikelstudio bestaat, is een map, heeft minstens 1 bestand en
+    geen symlinks. Anders ROOD en de dienst blijft gewoon draaien (er wordt niets gestopt, uitgezet of verplaatst).
+  4 dienst stop + disable; 8830 vrij; geen studioproces meer met de code van de artikelstudio
+  5 unit opzij: /etc/systemd/system/artikelstudio-8830.service -> /etc/systemd/system/opzij-artikelstudio-8830-<tijd>/ (mv) + daemon-reload
+  6 DATA-TERUG.sha256 van /srv/studio/data/artikelstudio in /srv/studio/tmp/overdracht/artikelstudio-terug-<tijd>/ (tmp + mv), met
+    slotregel '# slot DATA-TERUG: <n> bestanden, inhoud-sha256 <sha>' (zelfde vorm als indeling-8830.py); na het schrijven opnieuw
+    gelezen en tegen de staat gehasht. De Mac-studio start pas als 'indeling-8830.py controleer' daarop GROEN is (LEES-MIJ 11b).
   De staat, de code (alle standen), de env en de credentials blijven staan. VERHUIS brengt de staat + lijst via de bestaande route terug.
 vorige-stand (code terug, staat blijft):
   /srv/studio/code/artikelstudio -> het doel in artikelstudio.vorige (atomisch); het huidige doel komt in artikelstudio.vorige (wisselen),
@@ -79,6 +84,25 @@ def tijdvenster(klok):
     groen('droog: geen tijdgrens' if not ECHT[0] else '%02d:%02d valt buiten 04:00-08:30' % t)
 
 
+def staat_bestanden():
+    """fix1: de bronstaat VOOR het stoppen; ROOD bij een ontbrekende, lege of onbruikbare staat."""
+    if not STAAT.is_dir() or STAAT.is_symlink():
+        raise Rood(f'{STAAT} bestaat niet of is geen map: er is niets terug te leveren; de dienst is NIET gestopt')
+    paden, links = [], []
+    for q in sorted(STAAT.rglob('*')):
+        (links if q.is_symlink() else paden if q.is_file() else []).append(q)
+    if links:
+        raise Rood(f'symlink in {STAAT}: {links[0].relative_to(STAAT)}; de dienst is NIET gestopt')
+    if not paden:
+        raise Rood(f'{STAAT} is leeg: een lege teruglevering is niet bruikbaar; de dienst is NIET gestopt')
+    return paden
+
+
+def lijst_tekst(paden):
+    romp = ''.join(f'{sha256(q)}  {q.relative_to(STAAT).as_posix()}\n' for q in paden)
+    return romp + f'# slot DATA-TERUG: {len(paden)} bestanden, inhoud-sha256 {hashlib.sha256(romp.encode()).hexdigest()}\n'
+
+
 def uit(a):
     stap(1, 'tijdvenster')
     tijdvenster(a.klok)
@@ -86,7 +110,10 @@ def uit(a):
     if os.geteuid() != 0:
         raise Rood('niet als root (sudo -n python3 -I terugzet-ax42-8830.py ...)')
     groen('root')
-    stap(3, f'{EENHEID} stoppen en uitzetten')
+    stap(3, f'bronstaat {STAAT} (voor het stoppen)')
+    voor = staat_bestanden()
+    groen(f'{len(voor)} bestanden, geen symlinks; de dienst mag nu stoppen')
+    stap(4, f'{EENHEID} stoppen en uitzetten')
     zou(f'systemctl stop {EENHEID}; systemctl disable {EENHEID}')
     if ECHT[0]:
         for cmd in (('stop', EENHEID), ('disable', EENHEID)):
@@ -103,7 +130,7 @@ def uit(a):
         if r.stdout.strip():
             raise Rood(f'nog een studioproces met artikelstudio: pid {r.stdout.split()}')
         groen(f'gestopt en uitgezet; {POORT} vrij; geen artikelstudio-proces van studio')
-    stap(4, 'unit opzij')
+    stap(5, 'unit opzij')
     if UNIT.exists():
         opzij = UNIT.parent / f'opzij-{EENHEID}-{datetime.datetime.now():%Y%m%d-%H%M%S}'
         zou(f'mv {UNIT} {opzij}/; systemctl daemon-reload')
@@ -114,19 +141,19 @@ def uit(a):
             groen(f'unit staat in {opzij}')
     else:
         groen(f'{UNIT} bestaat niet (al opzij)')
-    stap(5, f'DATA-TERUG.sha256 van {STAAT}')
-    if not STAAT.is_dir():
-        raise Rood(f'{STAAT} bestaat niet')
-    paden = sorted(q for q in STAAT.rglob('*') if q.is_file() and not q.is_symlink())
+    stap(6, f'DATA-TERUG.sha256 van {STAAT}')
+    paden = staat_bestanden()          # na het stoppen opnieuw: de staat die terug gaat (de dienst schrijft niet meer)
     doelmap = OVERDRACHT / f'artikelstudio-terug-{datetime.datetime.now():%Y%m%d-%H%M%S}'
-    zou(f'{doelmap}/DATA-TERUG.sha256 ({len(paden)} bestanden; tmp + mv); de staat zelf blijft staan')
+    zou(f'{doelmap}/DATA-TERUG.sha256 ({len(paden)} bestanden + slotregel; tmp + mv); de staat zelf blijft staan')
     if ECHT[0]:
         doelmap.mkdir(parents=True, mode=0o750)
-        tekst = ''.join(f'{sha256(q)}  {q.relative_to(STAAT).as_posix()}\n' for q in paden)
+        tekst = lijst_tekst(paden)
         tmp = doelmap / f'.DATA-TERUG.sha256.tmp-{os.getpid()}'
         tmp.write_text(tekst, encoding='utf-8')
         os.replace(tmp, doelmap / 'DATA-TERUG.sha256')
-        groen(f'{doelmap}/DATA-TERUG.sha256: {len(paden)} regels')
+        if (doelmap / 'DATA-TERUG.sha256').read_text(encoding='utf-8') != lijst_tekst(staat_bestanden()):
+            raise Rood(f'{doelmap}/DATA-TERUG.sha256 klopt na het schrijven niet met {STAAT} (staat veranderd?)')
+        groen(f'{doelmap}/DATA-TERUG.sha256: {len(paden)} bestanden + slotregel; opnieuw gelezen en gelijk aan de staat')
     print('TERUGZET ' + ('GROEN' if ECHT[0] else 'DROOG GROEN') + f': staat in {STAAT} blijft staan; VERHUIS brengt staat + DATA-TERUG.sha256 naar de Mac')
     return 0
 

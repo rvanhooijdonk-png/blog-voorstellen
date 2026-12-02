@@ -1,0 +1,27 @@
+# Dead-man-switch voor TOEZICHT (BESLUIT 00:5x; fix1: eigen timer i.p.v. een stap in de keten-timer, want die pauzeert tijdens
+# de reis). Eigen DynamicUser, dus niet de gebruiker toezicht: een kapotte TOEZICHT-installatie legt de bewaking niet stil.
+# Leest alleen de hartslag (0644); schrijft alleen in de eigen StateDirectory. Alleen Telegram, geen healthchecks.
+[Unit]
+Description=TOEZICHT stil-wekker (hartslag ouder dan 45 min -> Telegram)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+StateDirectory=toezicht-stil
+Environment=PYTHONDONTWRITEBYTECODE=1
+LoadCredential=toezicht-telegram:/etc/toezicht/telegram.env
+ExecStart=/usr/bin/python3 /srv/toezicht/code/toezicht.py stil --hartslag /srv/toezicht/hartslag/hartslag --staat /var/lib/toezicht-stil/laatste-melding
+TimeoutStartSec=2min
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes

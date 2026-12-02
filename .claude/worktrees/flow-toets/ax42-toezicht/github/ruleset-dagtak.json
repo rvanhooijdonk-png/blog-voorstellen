@@ -1,0 +1,8 @@
+{
+ "name": "toezicht: dagtak niet wissen of overschrijven",
+ "target": "branch",
+ "enforcement": "active",
+ "bypass_actors": [],
+ "conditions": {"ref_name": {"include": ["refs/heads/toezicht-dag"], "exclude": []}},
+ "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}]
+}

@@ -261,11 +261,13 @@ sudo -n python3 -I /srv/studio/tmp/overdracht/artikelstudio-cbce3cc0/pakket/teru
 sudo -n python3 -I /srv/studio/tmp/overdracht/artikelstudio-cbce3cc0/pakket/terugzet-ax42-8830.py --echt
 ```
 
+Eerst controleert het script de bronstaat `/srv/studio/data/artikelstudio/`: die moet bestaan, minstens 1 bestand bevatten en geen symlinks hebben. Ontbreekt de map of is hij leeg, dan eindigt het op `TERUGZET ROOD` en blijft de dienst draaien. Er wordt dan niets gestopt, uitgezet of verplaatst.
+
 Verwacht `TERUGZET GROEN`. Dat betekent:
 - de dienst is gestopt en uitgezet;
 - 8830 is vrij;
 - de unit staat in `opzij-artikelstudio-8830-<tijd>/`;
-- `/srv/studio/tmp/overdracht/artikelstudio-terug-<tijd>/DATA-TERUG.sha256` is gemaakt.
+- `/srv/studio/tmp/overdracht/artikelstudio-terug-<tijd>/DATA-TERUG.sha256` is gemaakt. De lijst eindigt op een slotregel `# slot DATA-TERUG: <n> bestanden, inhoud-sha256 <sha>`. Daarmee valt een lege of afgekorte lijst op.
 
 Daarna brengt VERHUIS `/srv/studio/data/artikelstudio/` en `DATA-TERUG.sha256` via de bestaande route naar de Mac, bijvoorbeeld naar `~/toezicht-gereedschap/verhuis-8830/terug-<tijd>/`. Richard of WEBSITE controleert dan op de Mac:
 
@@ -273,7 +275,13 @@ Daarna brengt VERHUIS `/srv/studio/data/artikelstudio/` en `DATA-TERUG.sha256` v
 python3 -I indeling-8830.py controleer --data ~/toezicht-gereedschap/verhuis-8830/terug-<tijd>/artikelstudio --data-lijst ~/toezicht-gereedschap/verhuis-8830/terug-<tijd>/DATA-TERUG.sha256
 ```
 
-Verwacht: `CONTROLE GROEN`. Daarna start de Mac-studio op die staat: `server.py --data <die map>`. De Mac-stack blijft tot 10-12 startklaar en wordt niet gewist.
+Verwacht: `DATA: <n> bestanden = DATA-TERUG.sha256 (slot DATA-TERUG: aantal en inhoud-sha kloppen)` en `CONTROLE GROEN`, met hetzelfde aantal `<n>` als `TERUGZET GROEN` op de AX42 meldde. ROOD volgt bij:
+- een ontbrekende datamap;
+- een lege lijst (ook `/dev/null`);
+- een lijst zonder slotregel of met een slotregel die niet klopt (afgekort);
+- een ontbrekend, extra of gewijzigd bestand.
+
+Start de Mac-studio dan niet. Alleen bij GROEN start de Mac-studio op die staat: `server.py --data <die map>`. De Mac-stack blijft tot 10-12 startklaar en wordt niet gewist.
 
 ## Grenzen (eerlijk)
 

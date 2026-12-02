@@ -16,7 +16,12 @@ splits (Mac, leest de bron alleen):
   - Elk gekopieerd bestand wordt na het kopiëren opnieuw gehasht (sha lokaal én na kopie). <uit> mag nog niet bestaan
     (nooit overschrijven); er wordt eerst in <uit>.tmp-<pid> gebouwd en dan in één keer hernoemd (tmp + mv).
 controleer (Mac of AX42): de map bevat precies de bestanden van de lijst, met dezelfde sha256 (geen extra, geen ontbrekende).
-datalijst (AX42, terugzetten): een DATA-TERUG.sha256 van de staat, via tmp + mv; bestaat het doel al, dan eerst een reserve.
+  fix1 (Astra NO_GO: lege teruglevering kreeg CONTROLE GROEN): --data moet een bestaande map zijn en --data-lijst moet eindigen op
+  een kloppende slotregel ('# slot DATA: …' of '# slot DATA-TERUG: <n> bestanden, inhoud-sha256 <sha van alle regels erboven>').
+  Een lege lijst (/dev/null), een lijst zonder slot of een afgekorte lijst is ROOD; een DATA-TERUG-lijst moet minstens 1 bestand
+  hebben. Alleen de heenweg mag 0 bestanden hebben (de studio begint op de AX42 leeg), en dan staat dat expliciet in de slotregel.
+datalijst (AX42, terugzetten): een DATA-TERUG.sha256 (met slotregel) van de staat, via tmp + mv; bestaat het doel al, dan eerst
+  een reserve. Een ontbrekende of lege staat is ROOD (er wordt dan niets geschreven).
 Standaard DROOG; --echt schrijft, en alleen buiten 04:00-08:30 (Europe/Amsterdam). Exit 0 = GROEN, 1 = ROOD, 2 = verkeerd gebruik.
 """
 import argparse
@@ -100,18 +105,52 @@ def data_bestanden(bron: Path):
     return uit
 
 
-def lijst_tekst(map_: Path, paden) -> str:
-    return ''.join(f'{sha256(map_ / r)}  {r.as_posix()}\n' for r in paden)
+def lijst_tekst(map_: Path, paden, soort: str = None) -> str:
+    tekst = ''.join(f'{sha256(map_ / r)}  {r.as_posix()}\n' for r in paden)
+    if soort:  # fix1: slotregel (aantal + inhoud-sha) zodat een lege, afgekorte of losse lijst niet als teruglevering doorgaat
+        tekst += slot_regel(soort, tekst)
+    return tekst
+
+
+def slot_regel(soort: str, romp: str) -> str:
+    n = sum(1 for r in romp.splitlines() if r.strip())
+    return f'# slot {soort}: {n} bestanden, inhoud-sha256 {hashlib.sha256(romp.encode()).hexdigest()}\n'
+
+
+def lees_slotlijst(p: Path):
+    """Een DATA-lijst met slotregel; geeft (soort, lijst). ROOD (SystemExit) zonder kloppende slotregel."""
+    if not p.is_file():
+        raise SystemExit(f'ROOD {p}: lijst bestaat niet of is geen gewoon bestand')
+    tekst = p.read_text(encoding='utf-8')
+    regels = tekst.splitlines(keepends=True)
+    while regels and not regels[-1].strip():
+        regels.pop()
+    if not regels or not regels[-1].startswith('# slot '):
+        raise SystemExit(f'ROOD {p}: lijst zonder slotregel (leeg, afgekort of niet door indeling-8830.py gemaakt); niet bruikbaar')
+    soort = regels[-1][len('# slot '):].partition(':')[0]
+    romp = ''.join(regels[:-1])
+    if soort not in ('DATA', 'DATA-TERUG') or regels[-1].rstrip('\n') != slot_regel(soort, romp).rstrip('\n'):
+        raise SystemExit(f'ROOD {p}: slotregel klopt niet met de lijst (afgekort of gewijzigd); niet bruikbaar')
+    if any(r.startswith('#') for r in regels[:-1]):
+        raise SystemExit(f'ROOD {p}: meer dan één slotregel; niet bruikbaar')
+    lijst = lees_lijst_tekst(romp, p.name)
+    if soort == 'DATA-TERUG' and not lijst:
+        raise SystemExit(f'ROOD {p}: lege teruglevering (0 bestanden); niet bruikbaar')
+    return soort, lijst
 
 
 def lees_lijst(p: Path) -> dict:
+    return lees_lijst_tekst(p.read_text(encoding='utf-8'), p.name)
+
+
+def lees_lijst_tekst(tekst: str, naam_lijst: str) -> dict:
     uit = {}
-    for n, regel in enumerate(p.read_text(encoding='utf-8').splitlines(), 1):
+    for n, regel in enumerate(tekst.splitlines(), 1):
         if not regel.strip():
             continue
         h, sep, naam = regel.partition('  ')
         if not sep or len(h) != 64 or any(c not in '0123456789abcdef' for c in h) or naam.startswith('/') or '..' in naam.split('/'):
-            raise SystemExit(f'ROOD {p.name} regel {n} ongeldig: {regel[:80]!r}')
+            raise SystemExit(f'ROOD {naam_lijst} regel {n} ongeldig: {regel[:80]!r}')
         uit[naam] = h
     return uit
 
@@ -192,9 +231,10 @@ def splits(a) -> int:
         if codeachtig:
             print(f'ROOD code in de data ({len(codeachtig)}): {", ".join(codeachtig[:5])}')
             return 1
-        data_lijst = lijst_tekst(db, data)
+        data_lijst = lijst_tekst(db, data, 'DATA')
         print(f'DATA: {len(data)} bestanden uit {db}, {sum((db / r).stat().st_size for r in data)} bytes')
     else:
+        data_lijst = lijst_tekst(None, [], 'DATA')     # fix1: ook 0 bestanden expliciet in de slotregel
         print('DATA: geen --data-bron; de studio begint op de AX42 met een lege staat')
     pakket = pakket_bestanden()
     print(f'PAKKET: {len(pakket)} bestanden (PAKKET.sha256 klopt)')
@@ -219,7 +259,7 @@ def splits(a) -> int:
     schrijf_atomisch(tmp / 'DATA.sha256', data_lijst)
     # sha na kopie: de kopie moet precies de lijst zijn (zo ziet VERHUIS het ook na de overdracht)
     rood = controleer_map(tmp / 'code', lees_lijst(tmp / 'CODE.sha256'), 'CODE')
-    rood += controleer_map(tmp / 'data', lees_lijst(tmp / 'DATA.sha256'), 'DATA')
+    rood += controleer_map(tmp / 'data', lees_slotlijst(tmp / 'DATA.sha256')[1], 'DATA')
     rood += [f'PAKKET: {r}' for r in controleer_map_deel(tmp / 'pakket', lees_lijst(HIER / 'PAKKET.sha256'))]
     if lijst_tekst(bron, code) != code_lijst:
         rood.append('CODE: de bron veranderde tijdens het kopiëren')
@@ -239,7 +279,11 @@ def controleer(a) -> int:
         rood += controleer_map(Path(a.code), lees_lijst(Path(a.lijst)), 'CODE')
         n_code = len(lees_lijst(Path(a.lijst)))
     if a.data:
-        dl = lees_lijst(Path(a.data_lijst))
+        if not Path(a.data).is_dir():   # fix1: een ontbrekende datamap is nooit GROEN
+            print(f'ROOD DATA: datamap {a.data} bestaat niet of is geen map')
+            print('CONTROLE ROOD: 1 bevinding')
+            return 1
+        soort, dl = lees_slotlijst(Path(a.data_lijst))
         n_data = len(dl)
         rood += controleer_map(Path(a.data), dl, 'DATA')
         rood += [f'DATA: code in de data: {n}' for n in dl if Path(n).suffix in CODE_EXT]
@@ -251,15 +295,21 @@ def controleer(a) -> int:
     if a.code:
         print(f'CODE: {n_code} bestanden = {Path(a.lijst).name} (stand {hashlib.sha256(Path(a.lijst).read_bytes()).hexdigest()[:8]})')
     if a.data:
-        print(f'DATA: {n_data} bestanden = {Path(a.data_lijst).name}')
+        print(f'DATA: {n_data} bestanden = {Path(a.data_lijst).name} (slot {soort}: aantal en inhoud-sha kloppen)')
     print('CONTROLE GROEN')
     return 0
 
 
 def datalijst(a) -> int:
     data, doel = Path(a.data), Path(a.uit)
+    if not data.is_dir():
+        print(f'ROOD datamap {data} bestaat niet of is geen map; niets geschreven')
+        return 1
     paden = data_bestanden(data)
-    tekst = lijst_tekst(data, paden)
+    if not paden:
+        print(f'ROOD datamap {data} is leeg: een lege teruglevering is niet bruikbaar; niets geschreven')
+        return 1
+    tekst = lijst_tekst(data, paden, 'DATA-TERUG')
     print(f'DATA: {len(paden)} bestanden in {data}, sha256 {hashlib.sha256(tekst.encode()).hexdigest()[:8]} (lijst)')
     if not a.echt:
         print(f'DROOG: zou {doel} schrijven' + (' (bestaat al: eerst een reserve)' if doel.exists() else ''))

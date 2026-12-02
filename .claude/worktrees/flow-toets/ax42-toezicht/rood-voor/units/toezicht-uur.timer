@@ -1,0 +1,12 @@
+# Elk uur om :05, na de ronde van :00.
+[Unit]
+Description=TOEZICHT uurmelding elk uur
+
+[Timer]
+OnCalendar=*-*-* *:05:00
+Persistent=true
+AccuracySec=30s
+Unit=toezicht-uur.service
+
+[Install]
+WantedBy=timers.target
