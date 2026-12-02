@@ -769,8 +769,10 @@ def proef_node_runtime(log):
         if m:
             rij = kloon_rij(tmp / "rij")
             werk = rij / "trends-v2b"
-            rc, out = draai(log, [MAC_PY, "-B", "-c", m.group(1), werk], env=schone_env(tmp, None, node=False))
-            log.eis("zelfde check zonder node op het PATH -> exit 1, FileNotFoundError 'node'", rc == 1 and "No such file or directory: 'node'" in out)
+            rc, out = draai(log, [MAC_PY, "-B", "-c", m.group(1), werk], env=schone_env(tmp, None, node=False), toon=False)
+            foutregel = (out.strip().splitlines() or [""])[-1]  # verwachte fout: alleen de laatste regel in het log
+            log.eis("zelfde check zonder node op het PATH -> exit 1, FileNotFoundError 'node'",
+                    rc == 1 and "No such file or directory: 'node'" in foutregel, f"exit {rc}: {foutregel[:160]}")
             rc, out = draai(log, [MAC_PY, "-B", "-c", m.group(1), werk], env=schone_env(tmp, None, node=True))
             log.eis("zelfde check met node op het PATH -> exit 0, 'social-leesadapter via node: []'",
                     rc == 0 and "social-leesadapter via node: []" in out)
