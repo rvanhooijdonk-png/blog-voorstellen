@@ -18,6 +18,9 @@ codex2 (BESLUIT TOEZICHT 02-12 00:5x): CODEX_HOME = ARTIKELSTUDIO_CODEX_HOME (st
 Exitafspraak: 78 = CONFIGFOUT (env, credential); systemd herstart dan niet (RestartPreventExitStatus=78).
 """
 import json
+import datetime
+import fcntl
+import uuid
 import os
 import re
 import subprocess
@@ -108,6 +111,9 @@ def controleer_credentials():
     sl = sleutelregels(inhoud_c)
     if not any(sl.get(k) for k in SLEUTELS_CLAUDE3):
         configfout(f"credential 'claude3' heeft geen van {', '.join(SLEUTELS_CLAUDE3)} (waarden niet getoond)")
+    pad_c4, inhoud_c4 = credential('claude4')
+    if not any(sleutelregels(inhoud_c4).get(k) for k in SLEUTELS_CLAUDE3):
+        configfout("credential 'claude4' mist een geldige sleutelregel (waarden niet getoond)")
     pad_g, inhoud_g = credential('gemini')
     if any(c.isspace() for c in inhoud_g.strip()):
         configfout("credential 'gemini' bevat witruimte (verwacht alleen de sleutel)")
@@ -116,7 +122,7 @@ def controleer_credentials():
     if not re.fullmatch(r'[0-9]{5,12}:[A-Za-z0-9_-]{20,}', t.get('TELEGRAM_BOT_TOKEN', '')) or \
             not re.fullmatch(r'-?[0-9]{3,20}', t.get('TELEGRAM_CHAT_ID', '')):
         configfout("credential 'telegram' moet TELEGRAM_BOT_TOKEN=<token> en TELEGRAM_CHAT_ID=<getal> bevatten (waarden niet getoond)")
-    return {'claude3': pad_c, 'gemini': pad_g, 'telegram': t}
+    return {'claude3': pad_c, 'claude4': pad_c4, 'gemini': pad_g, 'telegram': t}
 
 
 def codex2_status(cfg):
@@ -190,6 +196,98 @@ def codex2_en_melding(cfg, tg, melden=True):
     return ok
 
 
+class ClaudeFout(RuntimeError):
+    """Geschoonde enginefout: ruwe uitvoer kan geheimen bevatten."""
+
+
+def claude_limietmelding(account, resultaat, cfg, tg, nu):
+    """Reserveer één melding per account/venster, ook bij parallelle processen.
+
+    reset_at: Unix-tijd of ISO-8601 met tijdzone van de engine; retry_after:
+    seconden. Zonder resetinformatie: expliciet onbekend, deduplicatie 1 uur.
+    Reserveren vóór verzending voorkomt dubbele berichten bij een timeout.
+    """
+    reset = resultaat.get('reset_at')
+    try:
+        if isinstance(reset, str):
+            reset = datetime.datetime.fromisoformat(reset.replace('Z', '+00:00'))
+            if reset.tzinfo is None:
+                raise ValueError('tijdzone ontbreekt')
+            reset = reset.timestamp()
+        reset = float(reset)
+        if not nu < reset < nu + 366 * 86400:
+            raise ValueError('reset buiten bereik')
+        label = datetime.datetime.fromtimestamp(reset, datetime.timezone.utc).isoformat()
+    except (TypeError, ValueError, OverflowError):
+        try:
+            duur = float(resultaat.get('retry_after'))
+            if not 0 < duur <= 366 * 86400:
+                raise ValueError('duur buiten bereik')
+            reset = nu + duur
+            label = datetime.datetime.fromtimestamp(reset, datetime.timezone.utc).isoformat()
+        except (TypeError, ValueError, OverflowError):
+            reset, label = nu + 3600, 'onbekend (reset niet aangeleverd)'
+    map_ = DATA / 'ax42'
+    map_.mkdir(parents=True, exist_ok=True)
+    pad = map_ / 'claude-status.json'
+    with (map_ / 'claude-status.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            staat = json.loads(pad.read_text())
+        except FileNotFoundError:
+            staat = {}
+        # Beschadigde staat is een zichtbare fout, geen reden voor meldingsspam.
+        vorig = staat.get(account, {})
+        if vorig.get('tot', 0) > nu:
+            return
+        if account == 'claude4':
+            eerste = staat.get('claude3', {})
+            if 'onbekend' in label or 'onbekend' in eerste.get('reset', 'onbekend'):
+                label = 'onbekend (reset niet aangeleverd)'
+            else:
+                eerst_vrij = min(reset, eerste.get('tot', reset))
+                label = datetime.datetime.fromtimestamp(eerst_vrij, datetime.timezone.utc).isoformat()
+        staat[account] = {'tot': reset, 'reset': label, 'gereserveerd_op': nu}
+        tmp = pad.with_name(f'.claude-status-{uuid.uuid4().hex}.tmp')
+        tmp.write_text(json.dumps(staat) + '\n')
+        os.replace(tmp, pad)
+    tekst = (f'studio: claude3 limiet tot {label}, terugval claude4' if account == 'claude3'
+             else f'studio: geen Claude-stem tot {label}')
+    ok, _ = telegram(cfg, tg, tekst)
+    zeg(f'Claude limietmelding account={account} status={"verstuurd" if ok else "mislukt; venster gereserveerd"}')
+
+
+def claude_stem(engine, credentials, cfg, tg, nu=None):
+    """Engine-adapter krijgt uitsluitend Path, nooit credentialinhoud.
+
+    Adapterresultaat: ok (bool), text, error/status en optioneel reset_at of
+    retry_after. Alleen foutresultaten worden geclassificeerd; tekst in een
+    succesvolle stem kan dus nooit een accountwissel veroorzaken.
+    Auth heeft voorrang boven limiet. Elke aanroep begint met claude3.
+    """
+    verzoek = uuid.uuid4().hex
+    nu = time.time() if nu is None else nu
+    for account in ('claude3', 'claude4'):
+        try:
+            r = engine(Path(credentials[account]))
+        except Exception:
+            zeg(f'Claude verzoek={verzoek} stem=geen account={account} fout=engine')
+            raise ClaudeFout('Claude-engine kon de aanvraag niet uitvoeren') from None
+        if r.get('ok') is True:
+            zeg(f'Claude verzoek={verzoek} stem={account}')
+            return {'account': account, 'text': r.get('text', ''), 'beschikbaar': True}
+        fout = str(r.get('error', '')).lower()
+        status = str(r.get('status', ''))
+        auth = re.search(r'not logged in|invalid|\b401\b', fout) or status == '401'
+        limiet = re.search(r"you.ve hit your weekly limit|usage limit|rate limit|limit reached|\b429\b", fout) or status == '429'
+        if auth or not limiet:
+            zeg(f'Claude verzoek={verzoek} stem=geen account={account} fout={"login" if auth else "engine"}')
+            raise ClaudeFout('Claude-inlogfout' if auth else 'Claude-enginefout')
+        claude_limietmelding(account, r, cfg, tg, nu)
+    zeg(f'Claude verzoek={verzoek} stem=geen reden=limiet')
+    return {'account': None, 'text': '', 'beschikbaar': False}
+
+
 def server_argv(cfg):
     leren = DATA / 'leren'
     argv = [sys.executable, '-B', '-I', str(CODE / 'server.py'), '--data', str(DATA), '--poort', str(POORT), '--origin', cfg['origin'],
@@ -223,6 +321,7 @@ def main():
         'ARTIKELSTUDIO_ENGINES': 'opus,codex,gemini' if codex2 else 'opus,gemini',
         'ARTIKELSTUDIO_BRONCONTROLE': 'codex' if codex2 else 'gemini',
         'ARTIKELSTUDIO_CLAUDE3_CRED': str(cred['claude3']),
+        'ARTIKELSTUDIO_CLAUDE4_CRED': str(cred['claude4']),
         'ARTIKELSTUDIO_GEMINI_CRED': str(cred['gemini']),
         'ARTIKELSTUDIO_TOPICS_ZSH': str(CODE / 'topicgen' / 'topics.zsh'),
     })

@@ -27,6 +27,7 @@ WorkingDirectory=/srv/studio/data/artikelstudio
 EnvironmentFile=/etc/artikelstudio-8830/artikelstudio-8830.env
 Environment=HOME=/srv/studio/tmp/artikelstudio TMPDIR=/srv/studio/tmp/artikelstudio PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 LoadCredential=claude3:/etc/claude/claude3.env
+LoadCredential=claude4:/etc/claude/claude4.env
 LoadCredential=gemini:/etc/artikelstudio-8830/gemini
 LoadCredential=telegram:/etc/artikelstudio-8830/telegram
 ExecStart=/usr/bin/python3 -B -I /srv/studio/code/artikelstudio-ax42/start/artikelstudio_ax42_start.py

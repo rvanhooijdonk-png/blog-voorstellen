@@ -1,4 +1,4 @@
-# TOEZICHT-dagsamenvatting als commit op één GitHub-tak (nooit main); pushen alleen met /etc/toezicht/push-akkoord.
+# TOEZICHT-dagsamenvatting als commit op main in de eigen dagboekrepo; pushen alleen met /etc/toezicht/push-akkoord.
 [Unit]
 Description=TOEZICHT dagsamenvatting naar de GitHub-tak
 After=network-online.target

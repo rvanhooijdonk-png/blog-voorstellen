@@ -1,0 +1,12 @@
+# Elke 15 minuten, verschoven naar :07 zodat hij niet samenvalt met de ronde. Los van de keten-timer: blijft tikken als de keten op PAUZE staat.
+[Unit]
+Description=TOEZICHT stil-wekker elke 15 minuten
+
+[Timer]
+OnCalendar=*-*-* *:07/15:00
+Persistent=true
+AccuracySec=30s
+Unit=toezicht-stil.service
+
+[Install]
+WantedBy=timers.target

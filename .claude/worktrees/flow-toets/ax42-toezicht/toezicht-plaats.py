@@ -3,9 +3,7 @@
 
   toezicht-plaats.py installeer [--echt] [--aan]       code + units naar de AX42 (met de stil-wekker), optioneel timers aan
   toezicht-plaats.py terugzet [--echt] [--manifest P]  laatste installatie terugdraaien (reserves terug)
-  toezicht-plaats.py tak-check --repo E/R --tak T      leest de GitHub-rulesets (gh api, alleen lezen): deploy key alleen op T
-  toezicht-plaats.py tak-weigerproef --repo URL --tak T [--echt]
-                                                       push met de deploy key naar een ANDERE tak en een tag: moet geweigerd worden
+  toezicht-plaats.py repo-check                    controleert eigen repo, tak en bestaande sleutelbestanden
 
 Regels (EISEN VERHUIS 02-12): --echt alleen buiten 04:00-08:30 (Europe/Amsterdam); sha256 van elk pakketbestand
 tegen SHA256SUMS vóór elke stap; schrijven via tmp + mv; bij overschrijven eerst een reserve; elke root-actie via
@@ -13,7 +11,7 @@ tegen SHA256SUMS vóór elke stap; schrijven via tmp + mv; bij overschrijven eer
 De sha-controle van het pakket en de controle vóór terugzet zijn teruglevering.controleer (ax42-gedeeld, byte-gelijke kopie in dit
 pakket): een leeg, ontbrekend of onbruikbaar manifest (niets terug te zetten) is STOP, en dan blijven timers en diensten zoals ze zijn.
 Proefhaken: TOEZICHT_TEST_WORTEL (alle doelpaden onder deze map, zonder sudo en chown), TOEZICHT_TEST_SYSTEMCTL,
-TOEZICHT_NU, TOEZICHT_TEST_GH. Op de AX42 worden ze niet gezet.
+TOEZICHT_NU. Op de AX42 worden ze niet gezet.
 """
 import argparse
 import datetime as dt
@@ -51,7 +49,7 @@ MAPPEN = [('/srv/toezicht', '0755', 'root'), ('/srv/toezicht/code', '0755', 'roo
 GEHEIMEN = ['/etc/claude/claude1.env', '/etc/claude/claude4.env', '/etc/toezicht/telegram.env', '/etc/toezicht/deploykey']
 OPENBAAR = ['/etc/toezicht/toezicht.env', '/etc/toezicht/github_known_hosts']
 VERPLICHT_ENV = ['TOEZICHT_CLAUDE_BIN', 'TOEZICHT_DAG_REPO', 'TOEZICHT_DAG_TAK']
-RULESETS = ['github/ruleset-buiten-dagtak.json', 'github/ruleset-dagtak.json', 'github/ruleset-geen-tags.json']
+DAG_REPO = 'git@github.com:rvanhooijdonk-png/toezicht-dagboek.git'
 
 
 class Stop(Exception):
@@ -115,7 +113,7 @@ class Uitvoer:
 
 
 def controleer_shas():
-    nodig = {b for b, _, _ in CODE + UNITS} | set(RULESETS) | {os.path.basename(__file__), 'teruglevering.py'}
+    nodig = {b for b, _, _ in CODE + UNITS} | {os.path.basename(__file__), 'teruglevering.py'}
     u = teruglevering.controleer(PAKKET, os.path.join(PAKKET, 'SHA256SUMS'), 1, extra_mag=True, verplicht=nodig)
     if not u.groen:
         raise Stop('SHA256SUMS: ' + '; '.join(u.fouten[:5]))
@@ -158,11 +156,14 @@ def voorcontrole(echt):
         e, m = stat_eigenaar(doel(p))
         if e is None:
             fouten.append(f'geheim ontbreekt: {p} (Richard/VERHUIS vult in; root:root 0600)')
-        elif e != 'root' or m not in ('600', '400'):
+        elif e != 'root' or m not in (('600',) if p.endswith('/deploykey') else ('600', '400')):
             fouten.append(f'geheim niet root-only: {p} ({e} {m}; verwacht root 600)')
     for p in OPENBAAR:
         if not os.path.exists(doel(p)):
             fouten.append(f'ontbreekt: {p}')
+    e, m = stat_eigenaar(doel('/etc/toezicht/github_known_hosts'))
+    if (e, m) != ('root', '644'):
+        fouten.append('github_known_hosts: verwacht root 644; bestaand bestand blijft ongewijzigd')
     envp = doel('/etc/toezicht/toezicht.env')
     if os.path.exists(envp):
         env = lees_env_sleutels(envp)
@@ -170,8 +171,8 @@ def voorcontrole(echt):
             if not env.get(k):
                 fouten.append(f'{p_kort(envp)}: {k} is leeg')
         tak = env.get('TOEZICHT_DAG_TAK', '')
-        if tak.lower() in ('main', 'master', 'head'):
-            fouten.append(f'TOEZICHT_DAG_TAK={tak} is niet toegestaan')
+        if (env.get('TOEZICHT_DAG_REPO'), tak) != (DAG_REPO, 'main'):
+            fouten.append('alleen de eigen dagboekrepo met tak main is toegestaan')
         b = env.get('TOEZICHT_CLAUDE_BIN', '')
         if b.startswith(('/home/', '/root/')):
             fouten.append(f'TOEZICHT_CLAUDE_BIN onder /home of /root werkt niet met ProtectHome=yes: {b}')
@@ -318,120 +319,13 @@ def cmd_terugzet(a):
     return 0
 
 
-def controleer_rulesets(rulesets, tak):
-    """Fouten (lijst) als de actieve GitHub-rulesets de deploy key niet tot refs/heads/<tak> beperken. Rulesets tellen op:
-    nodig zijn (1) alle takken behalve <tak>: creation, update, deletion, non_fast_forward; (2) <tak> zelf: deletion,
-    non_fast_forward; (3) alle tags: creation, update, deletion. Een DeployKey als bypass maakt een ruleset ongeldig."""
-    eigen = f'refs/heads/{tak}'
-    eisen = [('alle takken behalve ' + tak, 'branch', lambda inc, exc: '~ALL' in inc and set(exc) == {eigen},
-              {'creation', 'update', 'deletion', 'non_fast_forward'}),
-             ('de tak ' + tak + ' zelf', 'branch', lambda inc, exc: (eigen in inc or '~ALL' in inc) and eigen not in exc,
-              {'deletion', 'non_fast_forward'}),
-             ('alle tags', 'tag', lambda inc, exc: '~ALL' in inc and not exc, {'creation', 'update', 'deletion'})]
-    fouten = []
-    for naam, doelsoort, dekt, regels in eisen:
-        gedekt = set()
-        for r in rulesets:
-            if r.get('enforcement') != 'active' or r.get('target') != doelsoort:
-                continue
-            bypass = r.get('bypass_actors')
-            if bypass is None or any(b.get('actor_type') == 'DeployKey' for b in bypass):
-                continue
-            ref = (r.get('conditions') or {}).get('ref_name') or {}
-            if dekt(ref.get('include') or [], ref.get('exclude') or []):
-                gedekt |= {x.get('type') for x in r.get('rules') or []}
-        mist = sorted(regels - gedekt)
-        if mist:
-            fouten.append(f'ruleset voor {naam} mist (actief, zonder DeployKey-bypass): {", ".join(mist)}')
-    return fouten
-
-
-def cmd_tak_check(a):
-    gh = [os.environ.get('TOEZICHT_TEST_GH', 'gh'), 'api']
-
-    def lees_api(pad):
-        p = subprocess.run(gh + [pad], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
-        if p.returncode != 0:
-            raise Stop(f'gh api {pad} gaf exit {p.returncode}: {p.stdout.decode("utf-8", "replace").strip()[:200]}')
-        return json.loads(p.stdout.decode('utf-8') or 'null')
-
-    lijst = lees_api(f'repos/{a.repo}/rulesets') or []
-    rulesets = [lees_api(f'repos/{a.repo}/rulesets/{r["id"]}') for r in lijst]
-    print(f'{len(rulesets)} ruleset(s) gelezen van {a.repo}')
-    fouten = controleer_rulesets(rulesets, a.tak)
-    for f in fouten:
-        print('NIET KLAAR', f)
+def cmd_repo_check(a):
+    fouten = voorcontrole(False)
     if fouten:
-        print('STOP: deploy key niet tot één tak beperkt; zet geen push-akkoord')
         return 1
-    print(f'KLAAR tak-check: deploy key kan alleen naar refs/heads/{a.tak} (geen andere tak, geen tag, niet wissen of forceren)')
+    print('KLAAR repo-check: eigen dagboekrepo main; bestaande deploykey root 600 en hostsleutels root 644')
+    print('GitHub-scope is door VERHUIS live getoetst; deze lokale controle bewijst die scope niet opnieuw.')
     return 0
-
-
-GITHUB_WEIGERREDEN = ('push declined due to repository rule violations', 'protected branch hook declined', 'permission denied')
-
-
-def github_weigering(uit, ref):
-    """Alleen een expliciete weigering van precies deze ref door de server telt: een porcelain-regel '[remote rejected]'
-    voor ref met een GitHub-reden (ruleset, protected branch, permission denied), of een GH013/GH006-melding voor ref.
-    Auth- en verbindingsfouten geven geen porcelain-regel en '[rejected]' is een weigering van de client."""
-    afgewezen = [m.group(1).lower() for m in re.finditer(r'^!\t[^\t]*:' + re.escape(ref) + r'\t\[remote rejected\] \((.*)\)\s*$',
-                                                         uit, re.M)]
-    if not afgewezen:
-        return False
-    return (any(reden in GITHUB_WEIGERREDEN for reden in afgewezen) or
-            re.search(r'^remote: .*\bGH0(13|06)\b.*' + re.escape(ref) + r'(\W|$)', uit, re.M) is not None)
-
-
-def cmd_tak_weigerproef(a):
-    """Push met de deploy key naar een andere tak en een tag. Beide moeten worden geweigerd; de eigen tak wordt niet aangeraakt."""
-    st = stempel()
-    refs = [f'refs/heads/toezicht-weigerproef-{st}', f'refs/tags/toezicht-weigerproef-{st}']
-    if a.tak in ('', 'main', 'master') or any(r == f'refs/heads/{a.tak}' for r in refs):
-        raise Stop(f'ongeldige tak {a.tak!r}')
-    sleutel = doel('/etc/toezicht/deploykey')
-    kh = doel('/etc/toezicht/github_known_hosts')
-    ssh = (f'ssh -i {sleutel} -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes '
-           f'-o UserKnownHostsFile={kh}')
-    if not a.echt:
-        for r in refs:
-            print(f'DROOG zou doen: git push {a.repo} <lege proefcommit>:{r} (met de deploy key; verwacht: geweigerd)')
-        print('KLAAR tak-weigerproef DROOG (niets gepusht)')
-        return 0
-    w = tempfile.mkdtemp(prefix='toezicht-weigerproef-')
-    try:
-        g = ['git', '-C', w, '-c', 'commit.gpgsign=false', '-c', 'user.name=TOEZICHT weigerproef',
-             '-c', 'user.email=toezicht@ax42.invalid', '-c', 'safe.directory=*']
-        subprocess.run(g + ['init', '-q'], check=True)
-        subprocess.run(g + ['commit', '-q', '--allow-empty', '-m', 'TOEZICHT weigerproef (mag niet aankomen)'], check=True)
-        doorgelaten, onbeslist = [], []
-        for r in refs:
-            p = subprocess.run(sudo() + ['env', f'GIT_SSH_COMMAND={ssh}', 'GIT_TERMINAL_PROMPT=0'] + g +
-                               ['push', '--porcelain', a.repo, f'HEAD:{r}'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               timeout=120)
-            ruw = p.stdout.decode('utf-8', 'replace')
-            uit = ruw.strip().replace('\n', ' | ')[:300]
-            if p.returncode == 0:
-                doorgelaten.append(r)
-                print(f'FOUT push naar {r} werd TOEGELATEN: {uit}')
-            elif github_weigering(ruw, r):
-                print(f'OK push naar {r} geweigerd door GitHub (exit {p.returncode}): {uit}')
-            else:
-                onbeslist.append(r)
-                print(f'FOUT push naar {r} mislukt zonder GitHub-weigering van die ref (auth, verbinding of anders; '
-                      f'exit {p.returncode}): {uit}')
-        if doorgelaten:
-            print('NIET KLAAR de deploy key kan buiten de dagtak schrijven; verwijder met de hand: ' +
-                  ' '.join(f'git push {a.repo} :{r}' for r in doorgelaten))
-            return 1
-        if onbeslist:
-            print('NIET KLAAR geen expliciete GitHub-weigering voor: ' + ' '.join(onbeslist) +
-                  '; los de fout op (sleutel, known_hosts, netwerk, repo-URL) en draai de proef opnieuw')
-            return 1
-        print(f'KLAAR tak-weigerproef: andere tak en tag geweigerd; refs/heads/{a.tak} niet aangeraakt')
-        return 0
-    finally:
-        shutil.rmtree(w, ignore_errors=True)
 
 
 def main(argv=None):
@@ -443,17 +337,10 @@ def main(argv=None):
     t = sub.add_parser('terugzet')
     t.add_argument('--echt', action='store_true')
     t.add_argument('--manifest')
-    c = sub.add_parser('tak-check')
-    c.add_argument('--repo', required=True, help='eigenaar/repo op GitHub')
-    c.add_argument('--tak', required=True)
-    w = sub.add_parser('tak-weigerproef')
-    w.add_argument('--repo', required=True, help='git-URL van de dagrepo (git@github.com:eigenaar/repo.git)')
-    w.add_argument('--tak', required=True)
-    w.add_argument('--echt', action='store_true')
+    sub.add_parser('repo-check')
     a = ap.parse_args(argv)
     try:
-        return {'installeer': cmd_installeer, 'terugzet': cmd_terugzet, 'tak-check': cmd_tak_check,
-                'tak-weigerproef': cmd_tak_weigerproef}[a.cmd](a)
+        return {'installeer': cmd_installeer, 'terugzet': cmd_terugzet, 'repo-check': cmd_repo_check}[a.cmd](a)
     except Stop as e:
         print(f'STOP: {e}')
         return 2

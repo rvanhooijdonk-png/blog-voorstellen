@@ -1,0 +1,12 @@
+# Elke 15 minuten; Persistent=true haalt een gemiste ronde na een herstart één keer in.
+[Unit]
+Description=TOEZICHT ronde elke 15 minuten
+
+[Timer]
+OnCalendar=*-*-* *:00/15:00
+Persistent=true
+AccuracySec=30s
+Unit=toezicht-ronde.service
+
+[Install]
+WantedBy=timers.target

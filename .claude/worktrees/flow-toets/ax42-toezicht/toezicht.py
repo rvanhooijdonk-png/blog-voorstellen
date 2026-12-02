@@ -36,7 +36,6 @@ except Exception:  # pragma: no cover - oudere python zonder tzdata: lokale tijd
 STIL_GRENS = 45 * 60          # hartslag ouder dan dit -> stil
 STIL_HERHAAL = 3 * 3600       # hooguit 1 stil-bericht per 3 uur
 TELEGRAM_MAX = 3800           # Telegram kapt bij 4096 tekens; ruimte voor de kop
-VERBODEN_TAKKEN = {'main', 'master', 'head', ''}
 
 GEHEIM_PATRONEN = [
     # privésleutel als heel blok (PEM, OpenSSH, PGP), ook zonder END-regel als de tekst is afgekapt
@@ -339,7 +338,7 @@ def cmd_uur(a):
 # ---------- dag ----------
 
 # pre-push-hook in de dagrepo: git zelf weigert elke push naar een andere ref dan refs/heads/<tak> en elke verwijdering.
-# GitHub-zijde: de rulesets in github/ (gecontroleerd met toezicht-plaats.py tak-check en tak-weigerproef).
+# GitHub-zijde: specifieke deploy key voor uitsluitend de eigen dagboekrepo.
 PRE_PUSH = '''#!/bin/sh
 # Geplaatst door toezicht.py dag: alleen naar refs/heads/TAK, nooit een tak of tag verwijderen.
 while read lref lsha rref rsha; do
@@ -364,9 +363,11 @@ def git_env():
                 'GIT_COMMITTER_NAME': 'TOEZICHT (AX42)', 'GIT_COMMITTER_EMAIL': 'toezicht@ax42.invalid',
                 'GIT_TERMINAL_PROMPT': '0'})
     sleutel = credential('deploykey')
+    if not sleutel:
+        raise RuntimeError('deploykey ontbreekt; geen andere SSH-identiteit toegestaan')
     if sleutel:
         kh = pad('TOEZICHT_KNOWN_HOSTS', '/etc/toezicht/github_known_hosts')
-        env['GIT_SSH_COMMAND'] = (f'ssh -i {sleutel} -o IdentitiesOnly=yes -o BatchMode=yes '
+        env['GIT_SSH_COMMAND'] = (f'ssh -F /dev/null -i {sleutel} -o IdentityAgent=none -o IdentitiesOnly=yes -o BatchMode=yes '
                                   f'-o StrictHostKeyChecking=yes -o UserKnownHostsFile={kh}')
     return env
 
@@ -403,9 +404,8 @@ def cmd_dag(a):
     t = nu()
     tak = os.environ.get('TOEZICHT_DAG_TAK', '').strip()
     remote = os.environ.get('TOEZICHT_DAG_REPO', '').strip()
-    if tak.lower() in VERBODEN_TAKKEN or tak.startswith(('refs/', '-')) or '..' in tak or not re.fullmatch(r'[A-Za-z0-9._/-]+', tak):
-        meld('dag', f'Dagsamenvatting niet vastgelegd: tak "{tak}" is niet toegestaan (nooit main of master).')
-        print(f'geweigerd: tak {tak!r}')
+    if (remote, tak) != ('git@github.com:rvanhooijdonk-png/toezicht-dagboek.git', 'main'):
+        print('geweigerd: alleen de eigen dagboekrepo met tak main is toegestaan')
         return 2
     datum, tekst = dagtekst(t)
     _, treffers = filter_geheimen(tekst)
@@ -422,6 +422,10 @@ def cmd_dag(a):
         git(repo, 'checkout', '-q', '-b', tak, env=env)
         if remote:
             git(repo, 'remote', 'add', 'origin', remote, env=env)
+    _, urls = git(repo, 'config', '--get-all', 'remote.origin.url', env=env, check=False)
+    _, pushurls = git(repo, 'config', '--get-all', 'remote.origin.pushurl', env=env, check=False)
+    if urls.splitlines() != [remote] or (pushurls.strip() and pushurls.splitlines() != [remote]):
+        raise RuntimeError('dagrepo heeft een afwijkende origin of pushurl; niets gepusht')
     hooks = os.path.join(repo, '.git', 'hooks')
     schrijf_atomair(os.path.join(hooks, 'pre-push'), PRE_PUSH.replace('TAK', tak), 0o755)
     _, huidig = git(repo, 'symbolic-ref', '--short', 'HEAD', env=env)

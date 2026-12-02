@@ -14,9 +14,8 @@ Elke root-actie loopt via `sudo -n`. Er is geen interactieve stap en geen wachtw
 | `units/toezicht-uur.service` + `.timer` | `/etc/systemd/system/` | elk uur om :05 een uurmelding via Telegram; vervangt de uurregel op de Mac |
 | `units/toezicht-dag.service` + `.timer` | `/etc/systemd/system/` | 23:50 Europe/Amsterdam: dagsamenvatting als commit op één tak |
 | `units/toezicht-stil.service` + `.timer` | `/etc/systemd/system/` | dead-man-switch met een eigen timer (`*:07/15`); los van de keten-timer, dus ook actief als de keten op PAUZE staat (fix1) |
-| `github/ruleset-*.json` | GitHub (stap 10, Richard) | drie rulesets: de deploy key kan alleen naar de dagtak schrijven, niet naar een andere tak of tag, en de dagtak niet wissen of forceren (fix1) |
 | `sjablonen/*.sjabloon` | (alleen voorbeeld) | sleutelnamen zonder waarden |
-| `toezicht-plaats.py` | blijft in de pakketmap | installeer, terugzet, tak-check en tak-weigerproef; droog tenzij `--echt` |
+| `toezicht-plaats.py` | blijft in de pakketmap | installeer, terugzet en repo-check; droog tenzij `--echt` |
 | `teruglevering.py` | blijft in de pakketmap | de gedeelde terugleveringscontrole (byte-gelijk aan `ax42-gedeeld/teruglevering.py`, ook in ax42-8812 en ax42-8830): de sha-controle van het pakket en de controle vóór `terugzet` (niets terug te zetten = STOP, timers blijven aan) |
 | `SHA256SUMS` | blijft in de pakketmap | sha256 van alle bovenstaande bestanden |
 
@@ -43,7 +42,7 @@ De laatste regel moet gelijk zijn aan de sha van `SHA256SUMS` in het rapport.
 
 **2. Overdracht** via de bestaande route van VERHUIS. Neem deze bestanden mee:
 - `toezicht.py`, `toezicht-plaats.py`, `ronde-prompt.md` en `SHA256SUMS`;
-- `units/`, `sjablonen/` en `github/`.
+- `units/`, `sjablonen/` en `teruglevering.py`.
 
 **3. AX42, na de overdracht (sha256 opnieuw)**
 ```
@@ -56,14 +55,11 @@ cd <PAKKETMAP> && sha256sum -c SHA256SUMS && sha256sum SHA256SUMS
   `sudo -n install -m 0600 -o root -g root <BESTAAND-TELEGRAM-ENV> /etc/toezicht/telegram.env`
   Controle zonder de waarden te tonen (verwacht `2`):
   `sudo -n grep -c -E '^(TELEGRAM_BOT_TOKEN|TELEGRAM_CHAT_ID)=.+' /etc/toezicht/telegram.env`
-- Deploy key (alleen voor de dagsamenvatting):
-  `sudo -n ssh-keygen -q -t ed25519 -N '' -C toezicht-dag-ax42 -f /etc/toezicht/deploykey && sudo -n chmod 0600 /etc/toezicht/deploykey && sudo -n cat /etc/toezicht/deploykey.pub`
-  Richard zet de publieke sleutel (alleen `.pub`) bij de gekozen repo onder *Deploy keys*, met schrijfrecht. Een deploy key geldt voor de hele repo; de beperking tot één tak komt uit de rulesets van stap 10. Zonder groene `tak-check` en `tak-weigerproef` komt er geen push-akkoord.
-- GitHub-hostsleutel. Vergelijk de vingerafdruk met de pagina 'GitHub's SSH key fingerprints' op docs.github.com, en plaats het bestand pas als die gelijk is:
-  `t=$(mktemp) && ssh-keyscan -t ed25519 github.com > "$t" && ssh-keygen -lf "$t"`
-  `sudo -n install -m 0644 -o root -g root "$t" /etc/toezicht/github_known_hosts && rm -f "$t"`
+- Deploy key: `/etc/toezicht/deploykey` bestaat al (root, 0600), specifiek voor de eigen dagboekrepo. Geen sleutel genereren of vervangen.
+- GitHub-hostsleutel: `/etc/toezicht/github_known_hosts` bestaat al (root, 0644). Geen scan uitvoeren of bestand vervangen.
+  Het pakket controleert alleen aanwezigheid, eigenaar en rechten; bij afwijkingen stopt het en blijven de bestanden intact.
 - Instellingen (geen geheimen; vul `<...>` in):
-  `t=$(mktemp) && printf '%s\n' 'TOEZICHT_CLAUDE_BIN=<pad-naar-claude>' 'TOEZICHT_CLAUDE_ARGS=' 'TOEZICHT_DAG_REPO=<git@github.com:eigenaar/repo.git>' 'TOEZICHT_DAG_TAK=toezicht-dag' 'TOEZICHT_DROOG=1' > "$t" && sudo -n install -m 0644 -o root -g root "$t" /etc/toezicht/toezicht.env.tmp && sudo -n mv -f /etc/toezicht/toezicht.env.tmp /etc/toezicht/toezicht.env && rm -f "$t"`
+  `t=$(mktemp) && printf '%s\n' 'TOEZICHT_CLAUDE_BIN=<pad-naar-claude>' 'TOEZICHT_CLAUDE_ARGS=' 'TOEZICHT_DAG_REPO=git@github.com:rvanhooijdonk-png/toezicht-dagboek.git' 'TOEZICHT_DAG_TAK=main' 'TOEZICHT_DROOG=1' > "$t" && sudo -n install -m 0644 -o root -g root "$t" /etc/toezicht/toezicht.env.tmp && sudo -n mv -f /etc/toezicht/toezicht.env.tmp /etc/toezicht/toezicht.env && rm -f "$t"`
   `TOEZICHT_DROOG=1` betekent: de eerste rondes sturen nog niets naar Telegram. Zet het op `0` als de eerste ronde goed is (stap 7).
 - `/etc/claude/claude1.env` en `/etc/claude/claude4.env` beheert VERHUIS al. Alle `KEY=VALUE`-regels daarin gaan als omgeving naar claude, nooit via argv.
 
@@ -113,45 +109,24 @@ systemctl is-active toezicht-stil.timer; systemctl list-timers --no-pager toezic
 ```
 Bij het pauzeren van de keten blijven alle `toezicht-*.timer`'s aan. Alleen de keten-timer gaat uit.
 
-**10. Deploy key tot één tak beperken, daarna pas het push-akkoord** (Richards akkoord; zonder dit bestand commit TOEZICHT alleen lokaal)
+**10. Eigen repo + specifieke deploy key**
 
-a. **Mac, Richard: drie rulesets op de dagrepo zetten.** Vervang `<eigenaar>/<repo>` door de dagrepo. De bestanden noemen de tak `toezicht-dag`; kies je een andere `TOEZICHT_DAG_TAK`, pas dan eerst de bestanden aan.
-```
-cd /Users/richardvanhooijdonk/Developer/blog-voorstellen/.claude/worktrees/flow-toets/ax42-toezicht && for f in github/ruleset-buiten-dagtak.json github/ruleset-dagtak.json github/ruleset-geen-tags.json; do gh api --method POST repos/<eigenaar>/<repo>/rulesets --input "$f" > /dev/null; echo "$f exitcode: $?"; done
-```
-De rulesets:
-- weigeren voor iedereen het maken, bijwerken en wissen van elke andere tak;
-- weigeren elke tag;
-- weigeren het wissen en force-pushen van de dagtak;
-- hebben geen uitzonderingen (`bypass_actors` leeg), dus ook de deploy key mag niets.
+a. Het enige doel is `git@github.com:rvanhooijdonk-png/toezicht-dagboek.git`, tak `main`. Deze repo is alleen voor dagsamenvattingen. De bestaande deploy key hoort specifiek bij deze repo. Rulesets, tak-check en tak-weigerproef vervallen.
 
-Gebruik daarom een **eigen repo** alleen voor de dagsamenvattingen (keuze 2). GitHub dwingt rulesets alleen af als het abonnement dat voor die repo toelaat. Lukt het niet, dan blijft `tak-check` rood en komt er geen akkoord.
+b. VERHUIS heeft de live weigerproef naar een andere repo al gedaan: `Repository not found` (aangeleverd bij deze opdracht). Het pakket herhaalt geen pushproef. Controleer lokaal de configuratie en bestaande sleutelbestanden:
+```
+cd <PAKKETMAP> && python3 toezicht-plaats.py repo-check
+```
+Deze controle bevestigt de ingestelde bestemming en bestandsrechten; zij leest geen GitHub-rechten uit.
 
-b. **Mac: rulesets teruglezen** (alleen lezen, `gh api`). Verwacht exit 0 en `KLAAR tak-check`.
+c. **Push-akkoord bij installatie, door VERHUIS.** Na Richards akkoord zet VERHUIS het bestand. OB-0025 telt al voor de dagsamenvatting naar deze eigen repo; er is geen nieuw akkoord nodig voor dezelfde bestemming.
 ```
-cd /Users/richardvanhooijdonk/Developer/blog-voorstellen/.claude/worktrees/flow-toets/ax42-toezicht && python3 toezicht-plaats.py tak-check --repo <eigenaar>/<repo> --tak toezicht-dag > tak-check.log 2>&1; echo "exitcode: $?" >> tak-check.log; tail -4 tak-check.log
+sudo -n install -m 0644 -o root -g root /dev/null /etc/toezicht/push-akkoord
 ```
-
-c. **AX42: weigerproef met de echte deploy key, daarna pas het akkoord.**
-- De proef pusht een lege proefcommit naar `toezicht-weigerproef-<tijd>`, als tak en als tag. GitHub moet beide weigeren.
-- De dagtak raakt hij niet aan.
-- Het akkoordbestand komt er alleen als de proef exit 0 geeft.
-```
-cd <PAKKETMAP> && python3 toezicht-plaats.py tak-weigerproef --repo <git@github.com:eigenaar/repo.git> --tak toezicht-dag --echt > tak-weigerproef.log 2>&1 && sudo -n install -m 0644 -o root -g root /dev/null /etc/toezicht/push-akkoord; echo "exitcode: $?" >> tak-weigerproef.log; tail -5 tak-weigerproef.log; ls -l /etc/toezicht/push-akkoord
-```
-Dit is de acceptatiestap bij de installatie (VERHUIS): de echte deploy key, live tegen GitHub. Alleen een expliciete weigering van precies die ref door GitHub telt (`[remote rejected]` door een ruleset, protected branch of permission denied, of een GH013/GH006-melding voor die ref). Mislukt een push op authenticatie, verbinding, hostsleutel of repo-URL, dan meldt de proef `NIET KLAAR geen expliciete GitHub-weigering` (exit 1):
-- er komt geen akkoord;
-- los de fout op en draai de proef opnieuw.
-
-Meldt de proef `NIET KLAAR` met `werd TOEGELATEN`, dan kon de sleutel buiten de dagtak schrijven:
-- er komt geen akkoord;
-- verwijder de proefref met de regel die de proef zelf noemt.
+De dienst maakt dit bestand nooit zelf. Zonder dit bestand commit zij alleen lokaal en pusht zij niet.
 Intrekken: `sudo -n mv -f /etc/toezicht/push-akkoord /etc/toezicht/push-akkoord.uit-$(date +%Y%m%d-%H%M)`
 
-De dienst pusht alleen naar `HEAD:refs/heads/<TOEZICHT_DAG_TAK>`. Een pre-push-hook in de dagrepo weigert elke andere ref en elke verwijdering. Verder geldt:
-- nooit naar main of master;
-- nooit met force;
-- liep de tak op GitHub verder, dan eerst een rebase.
+De dienst pusht alleen naar `HEAD:refs/heads/main` in de eigen dagboekrepo, met de specifieke deploy key (geen SSH-agent). Een afwijkende configuratie, origin of pushurl stopt de dagroute. De pre-push-hook weigert andere refs en verwijderingen. Er is geen force-push; als de remote verder is, volgt eerst een rebase. Deze toestemming voor `main` geldt alleen voor de genoemde dagboekrepo.
 
 Vóór elke commit draait het geheimenfilter. Bij een treffer volgt geen commit (exit 3), wel een Telegram-melding zonder het geheim.
 
@@ -163,7 +138,7 @@ Vóór elke commit draait het geheimenfilter. Bij een treffer volgt geen commit 
 - nieuwe bestanden opzij naar `/etc/toezicht/teruggezet-<tijd>/` (niet gewist);
 - `daemon-reload`.
 
-Data, geheimen en gebruiker `toezicht` blijven staan. De timers die uitgaan zijn alle vier, ook `toezicht-stil.timer`. De GitHub-rulesets blijven staan; die haalt Richard zo nodig zelf weg.
+Data, geheimen en gebruiker `toezicht` blijven staan. De timers die uitgaan zijn alle vier, ook `toezicht-stil.timer`.
 ```
 cd <PAKKETMAP> && python3 toezicht-plaats.py terugzet > terugzet-droog.log 2>&1; echo "exitcode: $?" >> terugzet-droog.log; tail -6 terugzet-droog.log
 cd <PAKKETMAP> && python3 toezicht-plaats.py terugzet --echt > terugzet-echt.log 2>&1; echo "exitcode: $?" >> terugzet-echt.log; tail -6 terugzet-echt.log

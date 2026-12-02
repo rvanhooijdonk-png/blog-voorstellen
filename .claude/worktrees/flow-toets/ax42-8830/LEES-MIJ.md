@@ -298,3 +298,35 @@ Start de Mac-studio dan niet. Alleen bij GROEN start de Mac-studio op die staat:
   Het pakket staat daarom alleen `ARTIKELSTUDIO_TOPICS_WIJZE=nep` toe (opgenomen runs). De starter geeft de engines de credentials als **pad** door (`ARTIKELSTUDIO_CLAUDE3_CRED`, `ARTIKELSTUDIO_GEMINI_CRED`) en `CODEX_HOME` als omgeving. topics.py gebruikt die nog niet; dat is een aanpassing voor WEBSITE.
 - **Onderzoek en outline** zijn in fase 1 nep-uitvoerders (server.py, docstring). Echte engines voor onderzoek vallen buiten dit pakket.
 - **`/srv/studio/code` is van studio (750).** De dienst ziet de code alleen-lezen (`ProtectSystem=strict` en `ReadOnlyPaths`). Een ander proces als `studio` zou in `/srv/studio/code` kunnen hernoemen, maar `studio` heeft geen shell.
+
+
+## Delta claude-terugval (register a8830-get-api-topics)
+
+De unit vraagt ook `claude4:/etc/claude/claude4.env` via LoadCredential.
+De bestaande installatiecontrole toetst voor dit bestand root:root, 600,
+geen ACL, geen symlink en niet leeg. De starter valideert de sleutelregel
+zonder waarden te tonen en geeft `ARTIKELSTUDIO_CLAUDE4_CRED` als pad door.
+ReadWritePaths en alle hardening blijven gelijk.
+
+`artikelstudio_ax42_start.claude_stem(engine, credentials, cfg, tg)` is de
+nieuwe aanroepfunctie voor de engine-laag. `engine` ontvangt uitsluitend
+het Path van claude3 of claude4 en retourneert een dict met `ok`, `text`,
+`error`, `status`, optioneel `reset_at` (Unix-tijd of ISO met tijdzone) of
+`retry_after` in seconden. Bij limiet probeert deze functie claude4 eenmaal;
+inlogfouten en overige fouten geven een geschoonde ClaudeFout. Beide op
+limiet levert `beschikbaar=False` en een lege stem. Elke aanvraag logt een
+verzoek-ID en het leverende account, zonder invoer of engine-uitvoer.
+
+Status en proceslock staan onder data/ax42/claude-status.json en
+claude-status.lock. Een melding wordt vóór verzending gereserveerd, zodat
+een timeout bij Telegram niet tot duplicaten leidt. Een mislukte verzending
+wordt gelogd en niet opnieuw geprobeerd binnen hetzelfde venster. Zonder
+resetinformatie is de melding eerlijk `onbekend`; het lokale
+meldingsvenster duurt dan één uur. Dat is geen claim over de providerreset.
+
+Aansluitpunt: de bestaande Mac-engine in topicgen/topics.py roept deze functie
+nog niet aan. Deze delta levert de terugvalfunctie en credentialvoorziening;
+zij maakt de bestaande modus `nep` niet tot een werkende AX42-productie-engine.
+De Linux-engine moet zijn fouten en resetmetadata in bovenstaand contract
+leveren en `beschikbaar=False` verwerken door zonder Claude-stem verder te gaan.
+Er is niets geïnstalleerd en geen productieaccount aangeroepen.

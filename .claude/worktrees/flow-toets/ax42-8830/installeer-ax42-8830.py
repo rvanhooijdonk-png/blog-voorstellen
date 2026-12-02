@@ -24,7 +24,7 @@ Stappen (elke stap GROEN vóór de volgende; bij ROOD: 'AFGEBROKEN bij stap <n>'
    4 overdracht  code = CODE.sha256 (elk bestand, geen extra), data = DATA.sha256, geen code in data; stand = sha8(CODE.sha256)
    5 host        root; systemctl, systemd-analyze, systemd-run, journalctl, ss, runuser; /usr/bin/python3 >= 3.10 compileert alle code
    6 basis       gebruiker studio (systeem, geen shell); /srv/studio, code, data, tmp = studio:studio 750
-   7 credentials claude3.env, gemini, telegram: gewoon bestand, root:root, 600, geen ACL, niet leeg
+   7 credentials claude3.env, claude4.env, gemini, telegram: gewoon bestand, root:root, 600, geen ACL, niet leeg
    8 poort       8830 vrij, of al van artikelstudio-8830 (herinstallatie)
    9 code        artikelstudio-<stand> plaatsen (tmp + mv), sha na plaatsing = CODE.sha256; bestaat hij al, dan moet hij gelijk zijn
   10 ax42-laag   starter en topicgen-laag (tmp + mv, reserve bij een andere inhoud)
@@ -67,7 +67,7 @@ DIENSTTMP = TMPMAP / 'artikelstudio'
 ETC = Path('/etc/artikelstudio-8830')
 ENVDOEL = ETC / 'artikelstudio-8830.env'
 UNITDOEL = Path('/etc/systemd/system') / f'{EENHEID}.service'
-CREDS = {'claude3': Path('/etc/claude/claude3.env'), 'gemini': ETC / 'gemini', 'telegram': ETC / 'telegram'}
+CREDS = {'claude3': Path('/etc/claude/claude3.env'), 'claude4': Path('/etc/claude/claude4.env'), 'gemini': ETC / 'gemini', 'telegram': ETC / 'telegram'}
 PY = '/usr/bin/python3'
 POORT = 8830
 SLEUTELS = {'ARTIKELSTUDIO_ORIGIN', 'ARTIKELSTUDIO_JWT', 'ARTIKELSTUDIO_JWT_TEAM', 'ARTIKELSTUDIO_JWT_AUD', 'ARTIKELSTUDIO_JWT_EMAIL',
@@ -189,7 +189,7 @@ def pakket():
     if sorted(c.split(':')[0] for c in creds) != sorted(CREDS) or any(Path(c.split(':', 1)[1]) != CREDS[c.split(':')[0]] for c in creds):
         rood(f'unit: LoadCredential moet precies {", ".join(f"{k}:{v}" for k, v in CREDS.items())} zijn')
     groen(f'{len(lijst)} pakketbestanden = PAKKET.sha256; unit: User=studio, NoNewPrivileges, ProtectSystem=strict, PrivateTmp, '
-          f'ReadWritePaths alleen data/tmp/codex2, 3 LoadCredential, geen geheim in Environment of ExecStart')
+          f'ReadWritePaths alleen data/tmp/codex2, 4 LoadCredential, geen geheim in Environment of ExecStart')
 
 
 def lees_env(pad):
@@ -398,7 +398,7 @@ def installeer(a):
             rood(f'{p} ontbreekt of is geen gewoon bestand (LEES-MIJ stap 4)')
         if eigenaar(p) != ('root', 'root', 0o600) or heeft_acl(p) or p.stat().st_size == 0:
             rood(f'{p}: verwacht root:root 600, geen ACL, niet leeg (gevonden {eigenaar(p)}, ACL {heeft_acl(p)})')
-    groen('claude3.env, gemini, telegram: root:root 600, geen ACL, niet leeg')
+    groen('claude3.env, claude4.env, gemini, telegram: root:root 600, geen ACL, niet leeg')
 
     stap(8, f'poort {POORT}')
     ls = listeners()
