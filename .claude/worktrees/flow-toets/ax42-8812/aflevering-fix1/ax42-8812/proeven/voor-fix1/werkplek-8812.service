@@ -1,0 +1,52 @@
+# werkplek-8812.service (ax42-8812-498ed08d): de werkplek 8812 (één artikel, AI-trends; stand 498ed08d) als systemd-dienst op de AX42.
+# Geplaatst door installeer-ax42-8812.sh --echt in /etc/systemd/system/; niet met de hand bewerken.
+#
+# Exitafspraak (ongewijzigd t.o.v. het vorige pakket):
+#   78  CONFIGFOUT (werkplek-code.conf, codemap, import of credential): RestartPreventExitStatus=78; de unit staat 'failed' met status 78.
+#   0   8812 was al bezet: de server stopt zonder werkers; geen herstart; de unit staat 'inactive'.
+#   anders: Restart=on-failure na 5 s, hooguit 5 keer per 10 minuten. 243 (credentialbestand ontbreekt) valt onder StartLimitBurst.
+# Paden (alles onder /srv/studio, studio:studio 0750):
+#   /srv/studio/code/werkplek                 overlay (srv-studio-code-werkplek.mount): code (alleen-lezen) + staat (data/werkplek/boven)
+#   /srv/studio/code/werkplek-ax42/start      werkplek_ax42_start.py: start de ongewijzigde server met de Gemini-credential
+#   /srv/studio/code/venv-werkplek            vastgepinde interpreter      /srv/studio/code/trend-pipeline   codepin (root)
+#   /srv/studio/data/werkplek/boven           de staat (upperdir; enige schrijfplek naast tmp en seo-inbox)
+#   /srv/studio/data/werkplek/seo-inbox       SEO_INBOX (berichten van het SEO-paneel)   /srv/studio/tmp/werkplek  TMPDIR
+# Geheimen: alleen LoadCredential (gemini). Geen Environment=/EnvironmentFile= met sleutels.
+
+[Unit]
+Description=Werkplek 8812 (artikelwerkplek AI-trends, 127.0.0.1:8812)
+After=network-online.target srv-studio-code-werkplek.mount
+Wants=network-online.target
+Requires=srv-studio-code-werkplek.mount
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=studio
+Group=studio
+WorkingDirectory=/srv/studio/code/werkplek/trends-v2b
+ExecStart=/srv/studio/code/venv-werkplek/bin/python /srv/studio/code/werkplek-ax42/start/werkplek_ax42_start.py /srv/studio/code/werkplek/trends-v2b/werkplek_server.py 8812
+Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TMPDIR=/srv/studio/tmp/werkplek
+LoadCredential=gemini:/etc/werkplek-8812/gemini
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=78
+UMask=0027
+
+# Afscherming
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/srv/studio/code/werkplek /srv/studio/data/werkplek/seo-inbox /srv/studio/tmp/werkplek
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

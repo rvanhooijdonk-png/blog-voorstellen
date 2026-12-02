@@ -21,6 +21,7 @@ import glob
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -367,6 +368,21 @@ def cmd_tak_check(a):
     return 0
 
 
+GITHUB_WEIGERREDEN = ('push declined due to repository rule violations', 'protected branch hook declined', 'permission denied')
+
+
+def github_weigering(uit, ref):
+    """Alleen een expliciete weigering van precies deze ref door de server telt: een porcelain-regel '[remote rejected]'
+    voor ref met een GitHub-reden (ruleset, protected branch, permission denied), of een GH013/GH006-melding voor ref.
+    Auth- en verbindingsfouten geven geen porcelain-regel en '[rejected]' is een weigering van de client."""
+    afgewezen = [m.group(1).lower() for m in re.finditer(r'^!\t[^\t]*:' + re.escape(ref) + r'\t\[remote rejected\] \((.*)\)\s*$',
+                                                         uit, re.M)]
+    if not afgewezen:
+        return False
+    return (any(reden in GITHUB_WEIGERREDEN for reden in afgewezen) or
+            re.search(r'^remote: .*\bGH0(13|06)\b.*' + re.escape(ref) + r'(\W|$)', uit, re.M) is not None)
+
+
 def cmd_tak_weigerproef(a):
     """Push met de deploy key naar een andere tak en een tag. Beide moeten worden geweigerd; de eigen tak wordt niet aangeraakt."""
     st = stempel()
@@ -388,20 +404,29 @@ def cmd_tak_weigerproef(a):
              '-c', 'user.email=toezicht@ax42.invalid', '-c', 'safe.directory=*']
         subprocess.run(g + ['init', '-q'], check=True)
         subprocess.run(g + ['commit', '-q', '--allow-empty', '-m', 'TOEZICHT weigerproef (mag niet aankomen)'], check=True)
-        doorgelaten = []
+        doorgelaten, onbeslist = [], []
         for r in refs:
             p = subprocess.run(sudo() + ['env', f'GIT_SSH_COMMAND={ssh}', 'GIT_TERMINAL_PROMPT=0'] + g +
                                ['push', '--porcelain', a.repo, f'HEAD:{r}'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                timeout=120)
-            uit = p.stdout.decode('utf-8', 'replace').strip().replace('\n', ' | ')[:300]
+            ruw = p.stdout.decode('utf-8', 'replace')
+            uit = ruw.strip().replace('\n', ' | ')[:300]
             if p.returncode == 0:
                 doorgelaten.append(r)
                 print(f'FOUT push naar {r} werd TOEGELATEN: {uit}')
+            elif github_weigering(ruw, r):
+                print(f'OK push naar {r} geweigerd door GitHub (exit {p.returncode}): {uit}')
             else:
-                print(f'OK push naar {r} geweigerd (exit {p.returncode}): {uit}')
+                onbeslist.append(r)
+                print(f'FOUT push naar {r} mislukt zonder GitHub-weigering van die ref (auth, verbinding of anders; '
+                      f'exit {p.returncode}): {uit}')
         if doorgelaten:
             print('NIET KLAAR de deploy key kan buiten de dagtak schrijven; verwijder met de hand: ' +
                   ' '.join(f'git push {a.repo} :{r}' for r in doorgelaten))
+            return 1
+        if onbeslist:
+            print('NIET KLAAR geen expliciete GitHub-weigering voor: ' + ' '.join(onbeslist) +
+                  '; los de fout op (sleutel, known_hosts, netwerk, repo-URL) en draai de proef opnieuw')
             return 1
         print(f'KLAAR tak-weigerproef: andere tak en tag geweigerd; refs/heads/{a.tak} niet aangeraakt')
         return 0

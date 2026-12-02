@@ -126,10 +126,13 @@ def controleer(datamap, lijst, minimaal=1, *, slot=None, negeer=None, onbruikbaa
     if m < 1 and soort is None:
         m = 1                       # zonder slotregel is 0 bestanden nooit expliciet bedoeld: nooit GROEN op leeg
     fouten += [f'niet gedekt door de lijst: {n}' for n in sorted(set(verplicht) - set(lijst_))]
+    # Symlinks zijn verboden in de volledige teruglevering, ook in WEG-paden.
+    volledig = inhoud(datamap)
+    fouten += [f'symlink: {n}' for n, q in sorted(volledig.items()) if q.is_symlink()]
     if extra_mag:
         aanwezig = {n: datamap / n for n in lijst_ if (datamap / n).is_file() or (datamap / n).is_symlink()}
     else:
-        aanwezig = inhoud(datamap, negeer)
+        aanwezig = {n: q for n, q in volledig.items() if not (negeer and negeer(n))}
         fouten += [f'extra bestand (niet in de lijst): {n}' for n in sorted(set(aanwezig) - set(lijst_))]
     goed = []
     for n in sorted(lijst_):
@@ -137,14 +140,13 @@ def controleer(datamap, lijst, minimaal=1, *, slot=None, negeer=None, onbruikbaa
         if q is None:
             fouten.append(f'ontbreekt: {n}')
         elif q.is_symlink():
-            fouten.append(f'symlink: {n}')
+            pass  # hierboven al afgekeurd; nooit als goed bestand meetellen
         elif not q.is_file():
             fouten.append(f'geen gewoon bestand: {n}')
         elif lijst_[n] is not None and sha256(q) != lijst_[n]:
             fouten.append(f'wijkt af van de lijst, sha256 klopt niet: {n}')
         else:
             goed.append(n)
-    fouten += [f'symlink: {n}' for n, q in sorted(aanwezig.items()) if n not in lijst_ and q.is_symlink()]
     bruikbaar = [n for n in goed if not (onbruikbaar and onbruikbaar(n))]
     if len(bruikbaar) < m:
         fouten.append(f'lege teruglevering: {len(bruikbaar)} bruikbare bestanden (minimaal {m}) in {datamap}')

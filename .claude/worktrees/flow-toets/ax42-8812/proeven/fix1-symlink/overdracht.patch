@@ -1,0 +1,161 @@
+--- a/ax42-gedeeld/teruglevering.py
++++ b/ax42-gedeeld/teruglevering.py
+@@ -126,10 +126,13 @@
+     if m < 1 and soort is None:
+         m = 1                       # zonder slotregel is 0 bestanden nooit expliciet bedoeld: nooit GROEN op leeg
+     fouten += [f'niet gedekt door de lijst: {n}' for n in sorted(set(verplicht) - set(lijst_))]
++    # Symlinks zijn verboden in de volledige teruglevering, ook in WEG-paden.
++    volledig = inhoud(datamap)
++    fouten += [f'symlink: {n}' for n, q in sorted(volledig.items()) if q.is_symlink()]
+     if extra_mag:
+         aanwezig = {n: datamap / n for n in lijst_ if (datamap / n).is_file() or (datamap / n).is_symlink()}
+     else:
+-        aanwezig = inhoud(datamap, negeer)
++        aanwezig = {n: q for n, q in volledig.items() if not (negeer and negeer(n))}
+         fouten += [f'extra bestand (niet in de lijst): {n}' for n in sorted(set(aanwezig) - set(lijst_))]
+     goed = []
+     for n in sorted(lijst_):
+@@ -137,14 +140,13 @@
+         if q is None:
+             fouten.append(f'ontbreekt: {n}')
+         elif q.is_symlink():
+-            fouten.append(f'symlink: {n}')
++            pass  # hierboven al afgekeurd; nooit als goed bestand meetellen
+         elif not q.is_file():
+             fouten.append(f'geen gewoon bestand: {n}')
+         elif lijst_[n] is not None and sha256(q) != lijst_[n]:
+             fouten.append(f'wijkt af van de lijst, sha256 klopt niet: {n}')
+         else:
+             goed.append(n)
+-    fouten += [f'symlink: {n}' for n, q in sorted(aanwezig.items()) if n not in lijst_ and q.is_symlink()]
+     bruikbaar = [n for n in goed if not (onbruikbaar and onbruikbaar(n))]
+     if len(bruikbaar) < m:
+         fouten.append(f'lege teruglevering: {len(bruikbaar)} bruikbare bestanden (minimaal {m}) in {datamap}')
+--- a/ax42-8812/teruglevering.py
++++ b/ax42-8812/teruglevering.py
+@@ -126,10 +126,13 @@
+     if m < 1 and soort is None:
+         m = 1                       # zonder slotregel is 0 bestanden nooit expliciet bedoeld: nooit GROEN op leeg
+     fouten += [f'niet gedekt door de lijst: {n}' for n in sorted(set(verplicht) - set(lijst_))]
++    # Symlinks zijn verboden in de volledige teruglevering, ook in WEG-paden.
++    volledig = inhoud(datamap)
++    fouten += [f'symlink: {n}' for n, q in sorted(volledig.items()) if q.is_symlink()]
+     if extra_mag:
+         aanwezig = {n: datamap / n for n in lijst_ if (datamap / n).is_file() or (datamap / n).is_symlink()}
+     else:
+-        aanwezig = inhoud(datamap, negeer)
++        aanwezig = {n: q for n, q in volledig.items() if not (negeer and negeer(n))}
+         fouten += [f'extra bestand (niet in de lijst): {n}' for n in sorted(set(aanwezig) - set(lijst_))]
+     goed = []
+     for n in sorted(lijst_):
+@@ -137,14 +140,13 @@
+         if q is None:
+             fouten.append(f'ontbreekt: {n}')
+         elif q.is_symlink():
+-            fouten.append(f'symlink: {n}')
++            pass  # hierboven al afgekeurd; nooit als goed bestand meetellen
+         elif not q.is_file():
+             fouten.append(f'geen gewoon bestand: {n}')
+         elif lijst_[n] is not None and sha256(q) != lijst_[n]:
+             fouten.append(f'wijkt af van de lijst, sha256 klopt niet: {n}')
+         else:
+             goed.append(n)
+-    fouten += [f'symlink: {n}' for n, q in sorted(aanwezig.items()) if n not in lijst_ and q.is_symlink()]
+     bruikbaar = [n for n in goed if not (onbruikbaar and onbruikbaar(n))]
+     if len(bruikbaar) < m:
+         fouten.append(f'lege teruglevering: {len(bruikbaar)} bruikbare bestanden (minimaal {m}) in {datamap}')
+--- a/ax42-8812/BRON-SHA256SUMS
++++ b/ax42-8812/BRON-SHA256SUMS
+@@ -7,4 +7,4 @@
+ 4e04216502c0a69bfd21123ac72432781aae25712bd6440ba13fdd9edfaef5e9  indeling.py
+ ef82571940566e5fc11584aa255a5b26a7fe85c886e40014cb1d96f2d9ac2fcb  rookproef-8812.py
+ 498ed08dff6ed726a7c16067d081ba9d0750f4e7db20c019d6d0b907c00d065c  bron-498ed08d/MANIFEST.sha256
+-6e3858f5375a052b93860f2b559b5c6ed832536315b6d36526110c53b982a2da  teruglevering.py
++f3c1dd8ab78706efb57c4d8b9aa94557c91a4e3f126cd02684afb66cb98d3b3d  teruglevering.py
+--- a/ax42-8830/teruglevering.py
++++ b/ax42-8830/teruglevering.py
+@@ -126,10 +126,13 @@
+     if m < 1 and soort is None:
+         m = 1                       # zonder slotregel is 0 bestanden nooit expliciet bedoeld: nooit GROEN op leeg
+     fouten += [f'niet gedekt door de lijst: {n}' for n in sorted(set(verplicht) - set(lijst_))]
++    # Symlinks zijn verboden in de volledige teruglevering, ook in WEG-paden.
++    volledig = inhoud(datamap)
++    fouten += [f'symlink: {n}' for n, q in sorted(volledig.items()) if q.is_symlink()]
+     if extra_mag:
+         aanwezig = {n: datamap / n for n in lijst_ if (datamap / n).is_file() or (datamap / n).is_symlink()}
+     else:
+-        aanwezig = inhoud(datamap, negeer)
++        aanwezig = {n: q for n, q in volledig.items() if not (negeer and negeer(n))}
+         fouten += [f'extra bestand (niet in de lijst): {n}' for n in sorted(set(aanwezig) - set(lijst_))]
+     goed = []
+     for n in sorted(lijst_):
+@@ -137,14 +140,13 @@
+         if q is None:
+             fouten.append(f'ontbreekt: {n}')
+         elif q.is_symlink():
+-            fouten.append(f'symlink: {n}')
++            pass  # hierboven al afgekeurd; nooit als goed bestand meetellen
+         elif not q.is_file():
+             fouten.append(f'geen gewoon bestand: {n}')
+         elif lijst_[n] is not None and sha256(q) != lijst_[n]:
+             fouten.append(f'wijkt af van de lijst, sha256 klopt niet: {n}')
+         else:
+             goed.append(n)
+-    fouten += [f'symlink: {n}' for n, q in sorted(aanwezig.items()) if n not in lijst_ and q.is_symlink()]
+     bruikbaar = [n for n in goed if not (onbruikbaar and onbruikbaar(n))]
+     if len(bruikbaar) < m:
+         fouten.append(f'lege teruglevering: {len(bruikbaar)} bruikbare bestanden (minimaal {m}) in {datamap}')
+--- a/ax42-8830/PAKKET.sha256
++++ b/ax42-8830/PAKKET.sha256
+@@ -6,6 +6,6 @@
+ eacb039c9e723848a46b742ceee955033d6759b95515dc5c45c067f474f36fe5  indeling-8830.py
+ c0b56634e15ebc402a4bd85d6a13fba4d9b2c4299242eeaaf8a996b77d110048  installeer-ax42-8830.py
+ 7a4bcf5296107f76323411636ceab0fa93609bba9b57f947f68538164cbd3bda  rookproef-8830.py
+-6e3858f5375a052b93860f2b559b5c6ed832536315b6d36526110c53b982a2da  teruglevering.py
++f3c1dd8ab78706efb57c4d8b9aa94557c91a4e3f126cd02684afb66cb98d3b3d  teruglevering.py
+ 1a0c05ec5fd98293690deb059f490639490c5be0544872c753aad048a6bbd485  terugzet-ax42-8830.py
+ f6cd307385fa85953c95fe4fc31882aaac3680dffa9033cc74fe08ca9350af34  topics-ax42.zsh
+--- a/ax42-toezicht/teruglevering.py
++++ b/ax42-toezicht/teruglevering.py
+@@ -126,10 +126,13 @@
+     if m < 1 and soort is None:
+         m = 1                       # zonder slotregel is 0 bestanden nooit expliciet bedoeld: nooit GROEN op leeg
+     fouten += [f'niet gedekt door de lijst: {n}' for n in sorted(set(verplicht) - set(lijst_))]
++    # Symlinks zijn verboden in de volledige teruglevering, ook in WEG-paden.
++    volledig = inhoud(datamap)
++    fouten += [f'symlink: {n}' for n, q in sorted(volledig.items()) if q.is_symlink()]
+     if extra_mag:
+         aanwezig = {n: datamap / n for n in lijst_ if (datamap / n).is_file() or (datamap / n).is_symlink()}
+     else:
+-        aanwezig = inhoud(datamap, negeer)
++        aanwezig = {n: q for n, q in volledig.items() if not (negeer and negeer(n))}
+         fouten += [f'extra bestand (niet in de lijst): {n}' for n in sorted(set(aanwezig) - set(lijst_))]
+     goed = []
+     for n in sorted(lijst_):
+@@ -137,14 +140,13 @@
+         if q is None:
+             fouten.append(f'ontbreekt: {n}')
+         elif q.is_symlink():
+-            fouten.append(f'symlink: {n}')
++            pass  # hierboven al afgekeurd; nooit als goed bestand meetellen
+         elif not q.is_file():
+             fouten.append(f'geen gewoon bestand: {n}')
+         elif lijst_[n] is not None and sha256(q) != lijst_[n]:
+             fouten.append(f'wijkt af van de lijst, sha256 klopt niet: {n}')
+         else:
+             goed.append(n)
+-    fouten += [f'symlink: {n}' for n, q in sorted(aanwezig.items()) if n not in lijst_ and q.is_symlink()]
+     bruikbaar = [n for n in goed if not (onbruikbaar and onbruikbaar(n))]
+     if len(bruikbaar) < m:
+         fouten.append(f'lege teruglevering: {len(bruikbaar)} bruikbare bestanden (minimaal {m}) in {datamap}')
+--- a/ax42-toezicht/SHA256SUMS
++++ b/ax42-toezicht/SHA256SUMS
+@@ -1,6 +1,6 @@
+ c6b42f275ead04c4e6a42609549d76c188162d3502c31b15ae6855e9294dfd85  toezicht.py
+-81a8bb73bebe40937dbef411dfb705947d2ca2cf3ad82721f55f203b792fcfc1  toezicht-plaats.py
+-6e3858f5375a052b93860f2b559b5c6ed832536315b6d36526110c53b982a2da  teruglevering.py
++5bf195ed66ab64f592efa78264e0c995f5940f2ee9ccbc706aee9d0d8f33b7fe  toezicht-plaats.py
++f3c1dd8ab78706efb57c4d8b9aa94557c91a4e3f126cd02684afb66cb98d3b3d  teruglevering.py
+ 4eb55968a1239bf37457dcef5225a5f60933ada57e4c5f70a5baa6bef6f9cd22  ronde-prompt.md
+ 53f6031a171bb596cafcfca2244483b4265921fc28c9b7e6091a7d1eec3f9e6c  github/ruleset-buiten-dagtak.json
+ 7444683e0fba563876d02bb29367ee4fb125d33b1022a9718ce03f31ba4ffec3  github/ruleset-dagtak.json

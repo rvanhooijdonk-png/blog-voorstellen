@@ -139,7 +139,11 @@ c. **AX42: weigerproef met de echte deploy key, daarna pas het akkoord.**
 ```
 cd <PAKKETMAP> && python3 toezicht-plaats.py tak-weigerproef --repo <git@github.com:eigenaar/repo.git> --tak toezicht-dag --echt > tak-weigerproef.log 2>&1 && sudo -n install -m 0644 -o root -g root /dev/null /etc/toezicht/push-akkoord; echo "exitcode: $?" >> tak-weigerproef.log; tail -5 tak-weigerproef.log; ls -l /etc/toezicht/push-akkoord
 ```
-Meldt de proef `NIET KLAAR`, dan kon de sleutel buiten de dagtak schrijven:
+Dit is de acceptatiestap bij de installatie (VERHUIS): de echte deploy key, live tegen GitHub. Alleen een expliciete weigering van precies die ref door GitHub telt (`[remote rejected]` door een ruleset, protected branch of permission denied, of een GH013/GH006-melding voor die ref). Mislukt een push op authenticatie, verbinding, hostsleutel of repo-URL, dan meldt de proef `NIET KLAAR geen expliciete GitHub-weigering` (exit 1):
+- er komt geen akkoord;
+- los de fout op en draai de proef opnieuw.
+
+Meldt de proef `NIET KLAAR` met `werd TOEGELATEN`, dan kon de sleutel buiten de dagtak schrijven:
 - er komt geen akkoord;
 - verwijder de proefref met de regel die de proef zelf noemt.
 Intrekken: `sudo -n mv -f /etc/toezicht/push-akkoord /etc/toezicht/push-akkoord.uit-$(date +%Y%m%d-%H%M)`

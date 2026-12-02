@@ -1,0 +1,12 @@
+# Elke dag om 23:50 Nederlandse tijd (de AX42 kan op UTC staan).
+[Unit]
+Description=TOEZICHT dagsamenvatting om 23:50
+
+[Timer]
+OnCalendar=*-*-* 23:50:00 Europe/Amsterdam
+Persistent=true
+AccuracySec=1min
+Unit=toezicht-dag.service
+
+[Install]
+WantedBy=timers.target
