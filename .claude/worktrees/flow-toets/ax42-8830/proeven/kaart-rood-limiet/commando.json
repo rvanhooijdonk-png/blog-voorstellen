@@ -1,0 +1,24 @@
+{
+ "cmd": [
+  "zsh",
+  "/tmp/claude-501/ax42-kaart-ombrglp3/topicgen/topics.zsh",
+  "Fixture roosterkeuzes zorg",
+  "--doelgroep",
+  "test",
+  "--doel",
+  "ketenproef",
+  "--uit",
+  "/tmp/claude-501/ax42-kaart-ombrglp3/data/topics/sessies/x-fixture-roosterkeuzes-zorg/taken/tk-ae2fbbc3fcd7/uitvoer/run/fixture-roosterkeuzes-zorg",
+  "--alleen",
+  "--poort",
+  "pragmatisch",
+  "--vermijd",
+  "/tmp/claude-501/ax42-kaart-ombrglp3/afgekeurd.jsonl",
+  "--meer-zoals-dit",
+  "/tmp/claude-501/ax42-kaart-ombrglp3/meer.jsonl",
+  "--selectie-min",
+  "6",
+  "--selectie-max",
+  "10"
+ ]
+}

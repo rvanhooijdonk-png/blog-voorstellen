@@ -1,0 +1,44 @@
+{
+ "schema": "topicgen-broncontrole/0.1",
+ "onderwerp": "Fixture roosterkeuzes zorg",
+ "datum": "2026-12-02",
+ "wijze": "gemini",
+ "herkomst": "gemini",
+ "exit": 0,
+ "duur_s": 0,
+ "gevraagd": [
+  {
+   "id": "opus-1",
+   "kop": "Fixturestudie: zorginstellingen kiezen tussen eigen roosterteams en externe planning",
+   "kop_sha": "3c84fe1dbfb0e183"
+  }
+ ],
+ "controles": [
+  {
+   "id": "opus-1",
+   "kop": "Fixturestudie: zorginstellingen kiezen tussen eigen roosterteams en externe planning",
+   "kop_sha": "3c84fe1dbfb0e183",
+   "oordeel": "klopt",
+   "afwijking": null,
+   "gecorrigeerde_kop": null,
+   "primaire_bron": {
+    "url": "https://onderzoek.fixture-studie.nl/rapport",
+    "titel": "Fixturestudie roosterkeuzes (synthetisch)",
+    "datum": "2026-12-02",
+    "soort": "studie"
+   },
+   "getallen": [],
+   "opmerking": "",
+   "kop_dekt": {
+    "meetgroep": true,
+    "tijd": true,
+    "status": true,
+    "uitkomst": true
+   },
+   "effectmeting": null,
+   "leveranciersclaim": false,
+   "doelgroepvraag": null
+  }
+ ],
+ "genegeerd": []
+}

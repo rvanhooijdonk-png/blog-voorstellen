@@ -1,0 +1,21 @@
+{
+ "schema": "topicgen-koppen/0.1",
+ "onderwerp": "Fixture roosterkeuzes zorg",
+ "wijze": "claude",
+ "herkomst": "claude -p (opus, claude3)",
+ "exit": 0,
+ "duur_s": 0,
+ "gevraagd": 1,
+ "koppen": {
+  "opus-1": {
+   "kop_sha": "3c84fe1dbfb0e183",
+   "kop": "Fixturestudie: zorginstellingen kiezen tussen eigen roosterteams en externe planning",
+   "kop_kort": "Zorginstellingen: eigen roosterteams of externe planning?",
+   "vorm": "vraag",
+   "invalshoek": "Synthetische invalshoek voor de ketenproef, geen publicatie",
+   "ok": true,
+   "afgewezen": []
+  }
+ },
+ "genegeerd": []
+}

@@ -1,0 +1,269 @@
+{
+ "kaarten": [
+  {
+   "id": "k-411138f0287a",
+   "rang": 1,
+   "kop": "Zorginstellingen: eigen roosterteams of externe planning?",
+   "kop_bron": "Fixturestudie: zorginstellingen kiezen tussen eigen roosterteams en externe planning",
+   "kop_vorm": "vraag",
+   "kop_engine": null,
+   "kop_woorden": 6,
+   "kop_te_lang": false,
+   "kop_status": "korte kop goedgekeurd (getallen en status tegen de bronrecords)",
+   "invalshoek": "Synthetische invalshoek voor de ketenproef, geen publicatie",
+   "waarom_nu": "fixture",
+   "bron": {
+    "url": "https://onderzoek.fixture-studie.nl/rapport",
+    "titel": "Fixturestudie roosterkeuzes (synthetisch)",
+    "datum": "2026-12-02",
+    "soort": "studie",
+    "oordeel": "bevestigd door broncontrole"
+   },
+   "marktvraag": "niet gemeten",
+   "doelgroepvraag": "Wat betekent \"Fixturestudie: zorginstellingen kiezen tussen eigen roosterteams en externe planning\" voor mijn organisatie: kies ik als zorgbestuurder voor eigen roosterteams of voor externe planning?",
+   "dilemma": "Fixturestudie: zorginstellingen kiezen tussen eigen roosterteams en externe planning. Uitsluitend fixture-invoer voor de ketenproef, geen publicatie",
+   "dilemma_herkomst": "kop en invalshoek",
+   "lezing": "verrassend gegeven",
+   "aangevuld": false,
+   "selectielabel": "haalt alle eisen",
+   "mist": [],
+   "score": 22,
+   "redactionele_kracht": 12
+  }
+ ],
+ "selectie_ruw": [
+  {
+   "id": "opus-1",
+   "werktitel": "Fixturestudie: zorginstellingen kiezen tussen eigen roosterteams en externe planning",
+   "werktitel_engine": null,
+   "invalshoek": "Synthetische invalshoek voor de ketenproef, geen publicatie",
+   "waarom_nu": "fixture",
+   "engine": "opus",
+   "overlapthema": null,
+   "kop_tegen_bron": {
+    "oordeel": "bevestigd door broncontrole",
+    "getallen": [],
+    "broncontrole": {
+     "oordeel": "klopt",
+     "primaire_bron": {
+      "url": "https://onderzoek.fixture-studie.nl/rapport",
+      "titel": "Fixturestudie roosterkeuzes (synthetisch)",
+      "datum": "2026-12-02",
+      "soort": "studie"
+     },
+     "noot": null,
+     "kop_dekt": {
+      "meetgroep": true,
+      "tijd": true,
+      "status": true,
+      "uitkomst": true
+     },
+     "effectmeting": null,
+     "leveranciersclaim": false
+    }
+   },
+   "kernbron": {
+    "url": "https://onderzoek.fixture-studie.nl/rapport",
+    "titel": "Fixturestudie roosterkeuzes (synthetisch)",
+    "datum": "2026-12-02",
+    "bronkracht": "primair",
+    "bronsoort": "studie, volgens broncontrole"
+   },
+   "scores": {
+    "bereik": {
+     "score": 3,
+     "engine_score": 4,
+     "bron": {
+      "titel": "Vakblad fixture (synthetisch)",
+      "url": "https://vakblad.fixture-zorg.nl/artikel",
+      "datum": "2026-12-02",
+      "wat": "synthetische bronzin voor de ketenproef"
+     },
+     "kracht": {
+      "niveau": "vakpers",
+      "soort": "vakpers/nieuws",
+      "nl": true
+     },
+     "opmerking": "begrensd op 3: vakpers/nieuws"
+    },
+    "actualiteit": {
+     "score": 4,
+     "engine_score": 4,
+     "bron": {
+      "titel": "Vakblad fixture (synthetisch)",
+      "url": "https://vakblad.fixture-zorg.nl/artikel",
+      "datum": "2026-12-02",
+      "wat": "synthetische bronzin voor de ketenproef"
+     },
+     "kracht": {
+      "niveau": "vakpers",
+      "soort": "vakpers/nieuws",
+      "nl": true
+     },
+     "opmerking": ""
+    },
+    "marktvraag": {
+     "score": null,
+     "bron": null,
+     "kracht": null,
+     "opmerking": "geen verifieerbaar vraagsignaal van de NL-doelgroep (enquêtecijfer, Reddit of zaalvraag telt niet)",
+     "engine_score": 4
+    },
+    "verrassend": {
+     "score": 4,
+     "engine_score": 4,
+     "bron": {
+      "url": "https://onderzoek.fixture-studie.nl/rapport",
+      "titel": "Fixturestudie roosterkeuzes (synthetisch)",
+      "datum": "2026-12-02",
+      "soort": "studie"
+     },
+     "kracht": {
+      "niveau": "primair",
+      "soort": "studie, volgens broncontrole",
+      "nl": true
+     },
+     "opmerking": "bronkracht uit broncontrole"
+    },
+    "uniek": {
+     "score": 4,
+     "engine_score": 4,
+     "bron": {
+      "titel": "Vakblad fixture (synthetisch)",
+      "url": "https://vakblad.fixture-zorg.nl/artikel",
+      "datum": "2026-12-02",
+      "wat": "synthetische bronzin voor de ketenproef"
+     },
+     "kracht": {
+      "niveau": "vakpers",
+      "soort": "vakpers/nieuws",
+      "nl": true
+     },
+     "opmerking": ""
+    },
+    "fit": {
+     "score": 3,
+     "bron": null,
+     "kracht": null,
+     "opmerking": "raakt organisatie/werk"
+    }
+   },
+   "marktvraag": {
+    "score": null,
+    "doelgroepvraag": null,
+    "signaal": null,
+    "bron": null,
+    "opmerking": "geen verifieerbaar vraagsignaal van de NL-doelgroep (enquêtecijfer, Reddit of zaalvraag telt niet)"
+   },
+   "doelgroepvraag": {
+    "ok": true,
+    "vraag": "Wat betekent \"Fixturestudie: zorginstellingen kiezen tussen eigen roosterteams en externe planning\" voor mijn organisatie: kies ik als zorgbestuurder voor eigen roosterteams of voor externe planning?",
+    "wie_vraagt": "Nederlandse zorgbestuurder",
+    "bron": null,
+    "url": null,
+    "citaat": null,
+    "herkomst": "redactionele inschatting (niet gemeten)",
+    "label": "niet gemeten",
+    "grond": "Fixturestudie: zorginstellingen kiezen tussen eigen roosterteams en externe planning. Uitsluitend fixture-invoer voor de ketenproef, geen publicatie",
+    "afgewezen_gemeten": []
+   },
+   "dilemma": "Fixturestudie: zorginstellingen kiezen tussen eigen roosterteams en externe planning. Uitsluitend fixture-invoer voor de ketenproef, geen publicatie",
+   "dilemma_herkomst": "kop en invalshoek",
+   "poort": {
+    "punten": {
+     "bronpoort": {
+      "ok": true,
+      "reden": "één primaire bron draagt de hele kop"
+     },
+     "doelgroepvraag": {
+      "ok": true,
+      "reden": "\"Wat betekent \"Fixturestudie: zorginstellingen kiezen tussen eigen roosterteams en externe planning\" voor mijn organisatie: kies ik als zorgbestuurder voor eigen roosterteams of voor externe planning?\" (niet gemeten: redactionele inschatting (niet gemeten))"
+     },
+     "dilemma": {
+      "ok": true,
+      "reden": "Fixturestudie: zorginstellingen kiezen tussen eigen roosterteams en externe planning. Uitsluitend fixture-invoer voor de ketenproef, geen publicatie [kop en invalshoek]"
+     },
+     "artikel": {
+      "ok": true,
+      "reden": "houdbare kernclaim, 2 onafhankelijke bron(nen)"
+     },
+     "lezing": {
+      "ok": true,
+      "reden": "verrassend gegeven"
+     }
+    },
+    "door": true,
+    "reden": "",
+    "gezakt_op": []
+   },
+   "kracht": {
+    "beslissing": 2,
+    "verrassend": 4,
+    "nederlands": 2,
+    "nog_niet_gelezen": 4
+   },
+   "redactionele_kracht": 12,
+   "totaal": 18.6,
+   "concurrentie": [],
+   "run": "fixture-roosterkeuzes-zorg",
+   "cluster": 1,
+   "zachte_eisen": {
+    "doelgroepvraag": true,
+    "dilemma": true,
+    "lezing": true
+   },
+   "pragmatische_score": 22,
+   "kop_kort": "Zorginstellingen: eigen roosterteams of externe planning?",
+   "invalshoek_bron": "Uitsluitend fixture-invoer voor de ketenproef, geen publicatie",
+   "kop_vorm": "vraag",
+   "kop_kort_status": "korte kop goedgekeurd (getallen en status tegen de bronrecords)",
+   "cluster_varianten": [],
+   "aangevuld": false,
+   "selectielabel": "haalt alle eisen",
+   "rang": 1
+  }
+ ],
+ "sessie": "sessie-cb54abf2d545",
+ "selectie": {
+  "poort": "pragmatisch",
+  "aangevuld": 0,
+  "tekort": 5,
+  "waarschuwing": "slechts 1 voorstellen halen de bronpoort en hebben een artikelinvalshoek (gewenst 6, maximum 10); 0 daarvan zijn aangevuld zonder alle eisen. De bronpoort blijft hard: er wordt niet verder opgevuld. Aanvullen met nieuw onderzoek: topics.zsh aanvul --runs <runs>",
+  "aantal_kandidaten": 1,
+  "datum": "2026-12-02",
+  "doelgroepvraag_wijze": "aannemelijk",
+  "gezakt_per_eis": {
+   "bronpoort": 0,
+   "doelgroepvraag": 0,
+   "dilemma": 0,
+   "artikel": 0,
+   "lezing": 0
+  },
+  "harde_eisen": [
+   "bronpoort",
+   "artikel"
+  ],
+  "score_eisen": [
+   "doelgroepvraag",
+   "dilemma",
+   "lezing"
+  ],
+  "geweigerd_zonder_bron": 0,
+  "weggelaten_geen_korte_kop": [],
+  "kopschrijver": {
+   "zonder_korte_kop": [],
+   "gedraaid": false,
+   "te_lang": []
+  }
+ },
+ "run": {
+  "wijze": "echt",
+  "naam": "fixture-roosterkeuzes-zorg",
+  "meta": {
+   "onderwerp": "Fixture roosterkeuzes zorg",
+   "doelgroep": "test",
+   "doel": "ketenproef"
+  },
+  "let_op": null
+ }
+}

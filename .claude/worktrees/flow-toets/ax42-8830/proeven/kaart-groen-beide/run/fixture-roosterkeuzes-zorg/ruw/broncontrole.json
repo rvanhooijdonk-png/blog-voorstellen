@@ -1,0 +1,44 @@
+{
+ "schema": "topicgen-broncontrole/0.1",
+ "onderwerp": "Fixture roosterkeuzes zorg",
+ "datum": "2026-12-02",
+ "wijze": "gemini",
+ "herkomst": "gemini",
+ "exit": 0,
+ "duur_s": 0,
+ "gevraagd": [
+  {
+   "id": "gemini-1",
+   "kop": "Fixturemeting: ziekenhuizen kiezen tussen eigen opleiding en inhuur van planners",
+   "kop_sha": "00957e39bfcd1b50"
+  }
+ ],
+ "controles": [
+  {
+   "id": "gemini-1",
+   "kop": "Fixturemeting: ziekenhuizen kiezen tussen eigen opleiding en inhuur van planners",
+   "kop_sha": "00957e39bfcd1b50",
+   "oordeel": "klopt",
+   "afwijking": null,
+   "gecorrigeerde_kop": null,
+   "primaire_bron": {
+    "url": "https://onderzoek.fixture-studie.nl/rapport",
+    "titel": "Fixturestudie roosterkeuzes (synthetisch)",
+    "datum": "2026-12-02",
+    "soort": "studie"
+   },
+   "getallen": [],
+   "opmerking": "",
+   "kop_dekt": {
+    "meetgroep": true,
+    "tijd": true,
+    "status": true,
+    "uitkomst": true
+   },
+   "effectmeting": null,
+   "leveranciersclaim": false,
+   "doelgroepvraag": null
+  }
+ ],
+ "genegeerd": []
+}
