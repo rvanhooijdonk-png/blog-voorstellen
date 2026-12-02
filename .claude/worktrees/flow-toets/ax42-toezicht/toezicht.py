@@ -348,12 +348,15 @@ done
 exit 0
 '''
 
-def git(repo, *args, env=None, check=True):
+def git(repo, *args, env=None, check=True, met_treffers=False):
     p = subprocess.run(['git', '-C', repo, '-c', 'commit.gpgsign=false'] + list(args),
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
-    uit, _ = filter_geheimen(p.stdout.decode('utf-8', 'replace'))
+    uit, treffers = filter_geheimen(p.stdout.decode('utf-8', 'replace'))
     if check and p.returncode != 0:
         raise RuntimeError(f'git {args[0]} gaf exit {p.returncode}: {uit.strip()[:300]}')
+    # Beslis op de telling vóór redactie; geef nooit de ruwe uitvoer terug.
+    if met_treffers:
+        return p.returncode, uit, treffers
     return p.returncode, uit
 
 
@@ -445,8 +448,7 @@ def cmd_dag(a):
     rel = os.path.join('dag', f'{datum}.md')
     schrijf_atomair(os.path.join(repo, rel), tekst, 0o644)
     git(repo, 'add', '--', rel, env=env)
-    _, staged = git(repo, 'diff', '--cached', env=env)
-    _, treffers = filter_geheimen(staged)
+    _, _, treffers = git(repo, 'diff', '--cached', env=env, met_treffers=True)
     if treffers:
         git(repo, 'reset', '-q', '--', rel, env=env)
         meld('dag', f'Dagsamenvatting {datum} niet vastgelegd: het geheimenfilter vond {treffers} treffer(s) in de wijziging.')

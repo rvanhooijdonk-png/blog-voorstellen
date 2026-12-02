@@ -330,3 +330,16 @@ zij maakt de bestaande modus `nep` niet tot een werkende AX42-productie-engine.
 De Linux-engine moet zijn fouten en resetmetadata in bovenstaand contract
 leveren en `beschikbaar=False` verwerken door zonder Claude-stem verder te gaan.
 Er is niets geïnstalleerd en geen productieaccount aangeroepen.
+
+## Correctie claude-terugval-fix1
+
+De AX42-laag plaatst nu topics-ax42.py als topicgen/topics.py, in plaats van
+de symlink naar de oorspronkelijke generator. De wrapper laadt die generator
+uit ARTIKELSTUDIO_CODE en vervangt uitsluitend het Opus-enginecommando.
+De bijgeleverde topics-ax42.zsh start deze wrapper voor de echte topicrun.
+De adapter roept claude_stem aan en geeft geldige JSON aan de bestaande
+generator terug. Bij twee limieten is result leeg; overige engines lopen door.
+CLI-fouten worden geschoond. Sleutels gaan alleen naar het gekozen CLI-kind.
+De installer is niet uitgevoerd. De bestaande beperking TOPICS_WIJZE=nep
+blijft gelden: deze correctie verklaart de volledige Linux-studio niet gereed.
+Kopschrijver en broncontrole zijn geen onderdeel van deze Opus-zoekstemfix.

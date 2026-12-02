@@ -79,7 +79,8 @@ UNIT_EIS = ('User=studio', 'Group=studio', 'NoNewPrivileges=yes', 'PrivateTmp=ye
             'RestartPreventExitStatus=78', 'EnvironmentFile=/etc/artikelstudio-8830/artikelstudio-8830.env',
             'ExecStart=/usr/bin/python3 -B -I /srv/studio/code/artikelstudio-ax42/start/artikelstudio_ax42_start.py')
 PAKKET_PLAATS = {'artikelstudio_ax42_start.py': AX42 / 'start' / 'artikelstudio_ax42_start.py',
-                 'topics-ax42.zsh': AX42 / 'topicgen' / 'topics.zsh'}
+                 'topics-ax42.zsh': AX42 / 'topicgen' / 'topics.zsh',
+                 'topics-ax42.py': AX42 / 'topicgen' / 'topics.py'}
 
 
 class Rood(Exception):
@@ -430,18 +431,6 @@ def installeer(a):
                 os.chown(d, 0, grp.getgrnam(GEBRUIKER).gr_gid)
                 os.chmod(d, 0o750)
         print('   ' + plaats_bestand(HIER / naam, doel, ('root', GEBRUIKER), 0o640))
-    tp = AX42 / 'topicgen' / 'topics.py'
-    if os.path.islink(tp) and os.readlink(tp) == str(LINK / 'topicgen' / 'topics.py'):
-        groen(f'{tp} -> {LINK}/topicgen/topics.py')
-    elif tp.exists() and not tp.is_symlink():
-        rood(f'{tp} is geen symlink')
-    else:
-        zou(f'ln -s {LINK}/topicgen/topics.py {tp}')
-        if ECHT[0]:
-            t = tp.with_name(f'.topics.py.tmp-{os.getpid()}')
-            os.symlink(LINK / 'topicgen' / 'topics.py', t)
-            os.replace(t, tp)
-
     stap(11, f'symlink {LINK} -> {code_doel.name}')
     if LINK.exists() and not LINK.is_symlink():
         rood(f'{LINK} is een echte map; verwacht een symlink (niet stil aangepast)')
