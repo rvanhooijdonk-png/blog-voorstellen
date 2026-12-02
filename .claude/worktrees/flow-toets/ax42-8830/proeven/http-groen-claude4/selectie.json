@@ -1,0 +1,90 @@
+{
+ "schema": "topicgen-selectie/0.1",
+ "onderwerp": "Fixture terugval",
+ "doelgroep": "test",
+ "doel": "ketenproef",
+ "datum": "2026-12-02",
+ "runs_samen_ontdubbeld": [
+  "fixture-terugval"
+ ],
+ "broncontrole": null,
+ "aantal_kandidaten": 1,
+ "aantal_clusters_totaal": 1,
+ "aantal_clusters_dit_onderwerp": 1,
+ "poort": "pragmatisch",
+ "harde_eisen": [
+  "bronpoort",
+  "artikel"
+ ],
+ "score_eisen": [
+  "doelgroepvraag",
+  "dilemma",
+  "lezing"
+ ],
+ "aangevuld": 0,
+ "maximum": 10,
+ "gewenst_minimum": 6,
+ "doelgroepvraag_wijze": "aannemelijk",
+ "overzicht": [],
+ "doelgroepvraag_labels": {
+  "gemeten": 0,
+  "niet gemeten": 0
+ },
+ "selectie": [],
+ "reserve": [],
+ "samengevoegd": [],
+ "buiten_thema": [],
+ "gezakt": [
+  {
+   "id": "opus-1",
+   "werktitel": "Synthetische ketenproef zonder bron",
+   "werktitel_engine": null,
+   "cluster": 1,
+   "reden": "bronpoort: kernclaim zonder bron; kop niet gecontroleerd tegen de primaire bron (broncontrole ontbreekt of gaf geen antwoord)",
+   "gezakt_op": [
+    "bronpoort",
+    "dilemma",
+    "artikel",
+    "lezing"
+   ],
+   "kop_tegen_bron": "geen getal",
+   "redactionele_kracht": 0
+  }
+ ],
+ "gezakt_per_eis": {
+  "bronpoort": 1,
+  "doelgroepvraag": 0,
+  "dilemma": 1,
+  "artikel": 1,
+  "lezing": 1
+ },
+ "clusters": [
+  {
+   "cluster": 1,
+   "thema": null,
+   "overlapthema": [],
+   "leden": [
+    {
+     "run": "fixture-terugval",
+     "id": "opus-1",
+     "werktitel": "Synthetische ketenproef zonder bron",
+     "door": false,
+     "gezakt_op": [
+      "bronpoort",
+      "dilemma",
+      "artikel",
+      "lezing"
+     ],
+     "redactionele_kracht": 0
+    }
+   ],
+   "onderwerpen": [
+    "fixture-terugval"
+   ],
+   "waarom": [],
+   "gekozen": null
+  }
+ ],
+ "tekort": 6,
+ "waarschuwing": "slechts 0 voorstellen halen de bronpoort en hebben een artikelinvalshoek (gewenst 6, maximum 10); 0 daarvan zijn aangevuld zonder alle eisen. De bronpoort blijft hard: er wordt niet verder opgevuld. Aanvullen met nieuw onderzoek: topics.zsh aanvul --runs <runs>"
+}

@@ -30,6 +30,8 @@ def run(a):
         tg = t/'topicgen'; tg.mkdir()
         code = t/'code/topicgen'; code.mkdir(parents=True)
         shutil.copy2(ROOT/'proeven/route-bron/topics.py', code/'topics.py')
+        # Ongewijzigde codelaag-topics.zsh (artikelstudio-fase1): de oude AX42-laag delegeert hiernaar via ARTIKELSTUDIO_TOPICS_ZSH.
+        shutil.copy2(ROOT/'proeven/route-bron/topics.zsh', code/'topics.zsh')
         installer = load(a.pakket/'installeer-ax42-8830.py')
         shutil.copy2(a.pakket/'topics-ax42.zsh', tg/'topics.zsh')
         if 'topics-ax42.py' in installer.PAKKET_PLAATS:
@@ -45,8 +47,12 @@ def run(a):
         cli = t/'cli.py'
         cli.write_text('''import json, os, sys
 from pathlib import Path
-account=os.environ.get('ANTHROPIC_API_KEY', 'claude3')
-with Path(%r).open('a') as f: f.write(json.dumps({'account':account,'pid':os.getpid()})+'\\n')
+# Account: sleutel uit de adapter (claude_stem), anders de sleutelmap die de oude generator meegeeft.
+opslag=Path(os.environ.get('CLAUDE_SECURESTORAGE_CONFIG_DIR','')).name.removeprefix('.claude-sleutel-')
+account=os.environ.get('ANTHROPIC_API_KEY') or opslag or 'onbekend'
+# Soort: de engine-aanroep vraagt WebSearch/WebFetch; de kopschrijver (topics.py koppen) niet.
+soort='engine' if '--allowedTools' in sys.argv else 'koppen'
+with Path(%r).open('a') as f: f.write(json.dumps({'account':account,'soort':soort,'pid':os.getpid()})+'\\n')
 if account=='claude3':
  print(json.dumps({'is_error':True,'result':'rate limit','status':429}))
  sys.exit(1)
@@ -81,7 +87,7 @@ Path(%r).write_text(str(s.server_address[1]))
 s.serve_forever()
 ''' % (str(ROOT/'proeven/http-bron'),str(t/'data'),str(tg),str(t/'afgekeurd.jsonl'),str(t/'meer.jsonl'),str(t/'port')))
         env={'PATH':os.environ['PATH'],'HOME':str(home),'TMPDIR':str(t),'PYTHONDONTWRITEBYTECODE':'1',
-             'PYTHONPATH':str(hook),'ARTIKELSTUDIO_CODE':str(code.parent),'ARTIKELSTUDIO_DATA':str(t/'data'),
+             'PYTHONPATH':str(hook),'ARTIKELSTUDIO_CODE':str(code.parent),'ARTIKELSTUDIO_TOPICS_ZSH':str(code/'topics.zsh'),'ARTIKELSTUDIO_DATA':str(t/'data'),
              'CREDENTIALS_DIRECTORY':str(cred),'ARTIKELSTUDIO_CLAUDE_BIN':str(cli),
              'ARTIKELSTUDIO_ENGINES':'opus','ARTIKELSTUDIO_BRONCONTROLE':'uit','ARTIKELSTUDIO_TELEGRAM_API':'http://127.0.0.1:9'}
         with (t/'server.log').open('w') as log:
@@ -93,19 +99,19 @@ s.serve_forever()
                 assert time.monotonic()<end, 'server start timeout'
                 time.sleep(.05)
             port=int((t/'port').read_text())
-            def http(method,path,data=None,headers=None):
+            def vraag(method,path,data=None,headers=None):
                 c=http.client.HTTPConnection('127.0.0.1',port,timeout=5)
                 c.request(method,path,body=json.dumps(data) if data else None,headers=headers or {})
                 r=c.getresponse(); raw=r.read(); hs=dict(r.getheaders()); c.close()
                 assert r.status==200,(r.status,raw)
                 return json.loads(raw),hs
-            session,hs=http('GET','/api/sessie')
+            session,hs=vraag('GET','/api/sessie')
             headers={'Origin':'http://fixture.local','X-CSRF-Token':session['csrf'],'Cookie':hs['Set-Cookie'].split(';')[0],'Content-Type':'application/json'}
-            ant,_=http('POST','/api/topics/start',{'op':'http-fallback-fixture','onderwerp':'Fixture terugval','doelgroep':'test','doel':'ketenproef'},headers)
+            ant,_=vraag('POST','/api/topics/start',{'op':'http-fallback-fixture','onderwerp':'Fixture terugval','doelgroep':'test','doel':'ketenproef'},headers)
             print('HTTP POST /api/topics/start 200',json.dumps(ant),flush=True)
             end=time.monotonic()+50
             while True:
-                stand,_=http('GET','/api/topics/'+ant['sessie'])
+                stand,_=vraag('GET','/api/topics/'+ant['sessie'])
                 if stand['taken'][0]['status'] not in ('open','gestart','extern_bezig'): break
                 assert time.monotonic()<end,'taak timeout'
                 time.sleep(.1)
@@ -116,10 +122,21 @@ s.serve_forever()
                 if f.is_file() and (f.name in ('topics.log','opus.err','opus.json','selectie.json','resultaat.json','KLAAR','commando.json')):
                     print('ARTEFACT',f.relative_to(out),f.read_text(),flush=True)
                     dest=a.bewijs/f.relative_to(out); dest.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(f,dest)
+            calls.touch()
             print('CLI calls',calls.read_text(),flush=True)
             shutil.copy2(calls,a.bewijs/'calls.jsonl')
+            aanroepen=[json.loads(x) for x in calls.read_text().splitlines()]
             assert stand['taken'][0]['status']=='klaar','HTTP-taak niet klaar'
-            assert [json.loads(x)['account'] for x in calls.read_text().splitlines()]==['claude3','claude4'],'terugval niet uitgevoerd'
+            assert [c['account'] for c in aanroepen if c['soort']=='engine']==['claude3','claude4'],'terugval niet uitgevoerd'
+            # Kopschrijver (topics.py koppen) roept de CLI buiten de adapter aan; zichtbaar melden, niet als groen meetellen.
+            kop=[c['account'] for c in aanroepen if c['soort']=='koppen']
+            print('BEVINDING kopschrijver-aanroepen zonder terugval:',kop,flush=True)
+            for c in aanroepen:
+                try: os.kill(c['pid'],0)
+                except ProcessLookupError: continue
+                raise AssertionError(f"CLI-kind {c['pid']} leeft nog")
+            serverlog=(t/'server.log').read_text()
+            assert 'Traceback' not in serverlog,serverlog
             sys.path.insert(0,str(ROOT/'proeven/http-bron'))
             from studio.taken import klaar_geldig
             task=json.loads((taskdir/'taak.json').read_text())
