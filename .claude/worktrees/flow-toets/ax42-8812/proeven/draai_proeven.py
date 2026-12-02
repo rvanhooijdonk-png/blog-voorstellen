@@ -4,8 +4,11 @@
   python3 -I proeven/draai_proeven.py --alle            alle proeven
   python3 -I proeven/draai_proeven.py --proef indeling  één proef (herhaalbaar)
 
-Proeven: syntaxis, unit, droog, indeling, start, rookproef-http, rookproef-browser, terugzet. Elke proef schrijft proeven/<naam>.log; dat
-log noemt de proefnaam en eindigt op 'exitcode: <n>'. Elke proef bouwt zijn eigen fixture in TMPDIR (ax42-<naam>-*): een APFS-kloon
+Proeven: syntaxis, unit, droog, indeling, start, rookproef-http, rookproef-browser, terugzet en (fix1) terug-afgekort, terug-seo,
+node-runtime. Elke proef schrijft proeven/<naam>.log; dat log noemt de proefnaam en eindigt op 'exitcode: <n>'.
+Rood-vóór (fix1): --pakket <map> toetst een ander pakket (proeven/voor-fix1 = de stand vóór fix1) met deze proeven; --logmap en
+--voorvoegsel zetten de logs daarvan apart (bv. proeven/roodvoor-terug-seo.log); --zonder-node start de proefserver zoals vóór fix1
+(PATH /usr/bin:/bin, zonder node). Een traceback in de serveruitvoer is ROOD (fix1, Astra P2). Elke proef bouwt zijn eigen fixture in TMPDIR (ax42-<naam>-*): een APFS-kloon
 (cp -c) van de live rij-artikelen-boom, die alleen gelezen wordt, en leegt die na afloop (bestanden eerst op 0 bytes, dan weg).
 Een proefserver draait binnen de proef op een vrije poort (nooit 8812), met een nep-credential, HOME in TMPDIR (geen echte sleutels) en
 een lege takenwachtrij (de werkers pakken niets op); hij wordt in een finally gestopt. Exit 0 = alle gekozen proeven groen, 1 = rood.
@@ -41,9 +44,10 @@ NEPSLEUTEL = "proefsleutel-ax42-8812-NIETECHT-4b7e1d"
 
 
 class Log:
-    def __init__(self, naam):
-        self.naam, self.regels, self.fouten = naam, [], 0
-        self.regel(f"PROEF {naam} start {time.strftime('%Y-%m-%d %H:%M:%S')} pakket {PAKKET}")
+    def __init__(self, naam, voorvoegsel=""):
+        self.naam, self.regels, self.fouten = voorvoegsel + naam, [], 0
+        self.regel(f"PROEF {self.naam} start {time.strftime('%Y-%m-%d %H:%M:%S')} pakket {PAKKET}"
+                   f"{' (proefserver zonder node)' if ZONDER_NODE else ''}")
 
     def regel(self, tekst=""):
         self.regels.append(tekst)
@@ -121,9 +125,19 @@ def samenvoegen(uit: Path, samen: Path, seo: Path):
         f"# AX42-laag (proef)\nCODE={MAC_CODE}\nORIGIN=https://werkplek.voorbeeld.nl\nSEO_INBOX={seo}\n", encoding="utf-8")
 
 
-def schone_env(tmp: Path, cred: Path | None):
+ZONDER_NODE = False  # --zonder-node: de proefserver zoals vóór fix1 (geen node op het PATH)
+
+
+def node_map():
+    """De map van node op deze Mac; staat op het PATH van de proefserver, zoals node op de AX42 op het PATH van de dienst moet staan."""
+    n = shutil.which("node") or shutil.which("node", path="/opt/homebrew/bin:/usr/local/bin")
+    return str(Path(n).parent) if n else None
+
+
+def schone_env(tmp: Path, cred: Path | None, node: bool = True):
     (tmp / "thuis").mkdir(exist_ok=True)
-    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp / "thuis"), "TMPDIR": str(tmp), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1",
+    pad = "/usr/bin:/bin" if not node or not node_map() else f"{node_map()}:/usr/bin:/bin"
+    env = {"PATH": pad, "HOME": str(tmp / "thuis"), "TMPDIR": str(tmp), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1",
            "LANG": "nl_NL.UTF-8"}
     if cred is not None:
         env["CREDENTIALS_DIRECTORY"] = str(cred)
@@ -133,15 +147,17 @@ def schone_env(tmp: Path, cred: Path | None):
 class Proefserver:
     """De starter + ongewijzigde server uit de nagebootste overlay op een vrije poort; altijd gestopt in __exit__."""
 
-    def __init__(self, log, tmp: Path, samen: Path, cred: Path):
+    def __init__(self, log, tmp: Path, samen: Path, cred: Path, node: bool = True, fout_verwacht: bool = False):
         self.log, self.tmp, self.samen, self.cred = log, tmp, samen, cred
-        self.poort, self.proces = vrije_poort(), None
+        self.node, self.fout_verwacht = node and not ZONDER_NODE, fout_verwacht
+        self.poort, self.proces, self.tracebacks = vrije_poort(), None, []
 
     def __enter__(self):
         self.uitvoer = open(self.tmp / "server.out", "w")
         cmd = [str(MAC_PY), str(PAKKET / "werkplek_ax42_start.py"), str(self.samen / "trends-v2b" / "werkplek_server.py"), str(self.poort)]
-        self.log.regel(f"$ (proefserver) {' '.join(cmd)}")
-        self.proces = subprocess.Popen(cmd, env=schone_env(self.tmp, self.cred), stdout=self.uitvoer, stderr=subprocess.STDOUT,
+        env = schone_env(self.tmp, self.cred, self.node)
+        self.log.regel(f"$ (proefserver, PATH={env['PATH']}) {' '.join(cmd)}")
+        self.proces = subprocess.Popen(cmd, env=env, stdout=self.uitvoer, stderr=subprocess.STDOUT,
                                        cwd=self.samen / "trends-v2b", stdin=subprocess.DEVNULL)
         for _ in range(300):
             try:
@@ -162,8 +178,16 @@ class Proefserver:
                 self.proces.kill()
                 self.proces.wait(5)
         self.uitvoer.close()
-        self.log.regels += [f"  server| {x}" for x in (self.tmp / "server.out").read_text(errors="replace").splitlines()[-15:]]
-        self.log.regel(f"  proefserver gestopt (exit {self.proces.returncode if self.proces else '?'})")
+        regels = (self.tmp / "server.out").read_text(errors="replace").splitlines()
+        # fix1 (Astra P2): een onverwachte serverexception (traceback, ook een afgevangen handlerfout) maakt de proef ROOD
+        self.tracebacks = [next((r for r in regels[i:i + 60] if re.match(r"\w+(Error|Exception)\b", r)), "traceback") for i, r in enumerate(regels)
+                           if r.startswith("Traceback (most recent call last)")]
+        self.log.regels += [f"  server| {x}" for x in regels[-15:]]
+        self.log.regel(f"  proefserver gestopt (exit {self.proces.returncode if self.proces else '?'}); tracebacks in de serveruitvoer: "
+                       f"{len(self.tracebacks)} {'; '.join(sorted(set(self.tracebacks)))[:200]}")
+        if not self.fout_verwacht:
+            self.log.eis("proefserver: geen serverexception (traceback) in de uitvoer", not self.tracebacks,
+                         "; ".join(sorted(set(self.tracebacks)))[:200])
 
 
 def bouw_overlay(log, tmp: Path):
@@ -453,6 +477,13 @@ def proef_rookproef_http(log):
             log.eis("pagina van het nieuwe artikel: 200", rc == 0)
             code, lijst = http_json(basis + "/artikelen")
             log.eis("GET /artikelen noemt proef-ax42", code == 200 and "proef-ax42" in json.dumps(lijst), f"{code} {str(lijst)[:150]}")
+            # fix1 (Astra P2): de getroffen socialroute (social_leesadapter -> node), HTTP
+            rc, out = draai(log, [sys.executable, "-I", PAKKET / "rookproef-8812.py", "--poort", srv.poort, "--pagina", "/werkboard-demo.html"])
+            log.eis("socialroute /werkboard-demo.html: HTTP 200", rc == 0 and "ROOKPROEF GROEN" in out)
+        with Proefserver(log, tmp, samen, cred, node=False, fout_verwacht=True) as srv:
+            rc, out = draai(log, [sys.executable, "-I", PAKKET / "rookproef-8812.py", "--poort", srv.poort, "--pagina", "/werkboard-demo.html"])
+        log.eis("negatief: zonder node -> /werkboard-demo.html rood en FileNotFoundError 'node' als serverexception gezien",
+                rc == 1 and any("FileNotFoundError" in t_ and "node" in t_ for t_ in srv.tracebacks), "; ".join(srv.tracebacks)[:200])
         man = indeling.manifest(MANIFEST)
         na = {r: indeling.sha(p) for r, p in indeling.inhoud(samen).items() if p.is_file()}
         veranderd = sorted(r for r in set(voor) | set(na) if voor.get(r) != na.get(r))
@@ -473,11 +504,22 @@ def proef_rookproef_browser(log):
     tmp = tmpmap("rookproef-browser")
     try:
         uit, samen, cred = bouw_overlay(log, tmp)
+        log.regel(f"  node op deze Mac: {node_map()}; proefserver {'ZONDER' if ZONDER_NODE else 'met'} node op het PATH")
         with Proefserver(log, tmp, samen, cred) as srv:
             rc, out = draai(log, [sys.executable, "-I", PAKKET / "rookproef-8812.py", "--poort", srv.poort, "--chrome-proef", samen / "trends-v2b"],
                             timeout=240)
             log.eis("rookproef browser: 9/9 pagina's 200 en 0 scriptfouten",
                     rc == 0 and "ROOKPROEF HTTP: 9/9" in out and "ROOKPROEF BROWSER: 9/9 pagina's met 0 scriptfouten" in out)
+            # fix1 (Astra P2): de getroffen socialroute (publicatieboard laadt /werkboard-demo.html; die roept social_leesadapter -> node aan)
+            rc, out = draai(log, [sys.executable, "-I", PAKKET / "rookproef-8812.py", "--poort", srv.poort, "--pagina", "/werkboard-demo.html",
+                                  "--chrome-proef", samen / "trends-v2b"], timeout=120)
+            log.eis("socialroute /werkboard-demo.html: 200 en 0 scriptfouten", rc == 0 and "ROOKPROEF GROEN" in out)
+        # negatief: dezelfde route zonder node op het PATH moet de proef rood maken (serverexception wordt gezien, niet stil groen)
+        with Proefserver(log, tmp, samen, cred, node=False, fout_verwacht=True) as srv:
+            rc, out = draai(log, [sys.executable, "-I", PAKKET / "rookproef-8812.py", "--poort", srv.poort, "--pagina", "/werkboard-demo.html"],
+                            timeout=60)
+        log.eis("negatief: zonder node -> /werkboard-demo.html rood en FileNotFoundError 'node' als serverexception gezien",
+                rc == 1 and any("FileNotFoundError" in t_ and "node" in t_ for t_ in srv.tracebacks), "; ".join(srv.tracebacks)[:200])
         log.eis("geen __pycache__ in de codelaag door de rookproef",
                 not [r for r in indeling.inhoud(samen) if "__pycache__" in r and r.startswith("trends-v2b/gedeeld/")])
     finally:
@@ -518,7 +560,7 @@ def proef_terugzet(log):
         rc, _ = draai(log, [sys.executable, "-I", PAKKET / "indeling.py", "lijst", "--map", ax42, "--uit", tmp / "DATA-TERUG.sha256"])
         log.eis("lijst DATA-TERUG.sha256 gemaakt, zonder sessies", rc == 0 and ".werkplek-sessies" not in (tmp / "DATA-TERUG.sha256").read_text())
         args = [sys.executable, "-I", PAKKET / "indeling.py", "terug", "--rij", rij, "--data", ax42, "--lijst", tmp / "DATA-TERUG.sha256",
-                "--manifest", MANIFEST]
+                "--manifest", MANIFEST, *seo_args(log, tmp)]
         stand_voor = indeling.sha(rij / "trends-v2b/werkplek-stand.json")
         rc, out = draai(log, args)
         log.eis("terug droog: exit 0, Mac ongewijzigd", rc == 0 and indeling.sha(rij / "trends-v2b/werkplek-stand.json") == stand_voor)
@@ -532,9 +574,10 @@ def proef_terugzet(log):
         log.eis("oude Mac-stand opzij bewaard", opzij is not None and indeling.sha(opzij / "trends-v2b/werkplek-stand.json") == stand_voor)
         log.eis("code op de Mac onaangeroerd (CODE.sha256)", all(indeling.sha(rij / r) == s for r, s in code_voor.items()))
         slecht = tmp / "slecht.sha256"
-        slecht.write_text((tmp / "DATA-TERUG.sha256").read_text() + f"{'0' * 64}  trends-v2b/werkplek_server.py\n")
+        # fix1: met een geldige slotregel, zodat de weigering op de coderegel zelf valt (niet op een afgekorte lijst)
+        indeling.schrijf_lijst(slecht, {**indeling.lees_lijst(tmp / "DATA-TERUG.sha256"), "trends-v2b/werkplek_server.py": "0" * 64}, slot=True)
         rc, out = draai(log, [sys.executable, "-I", PAKKET / "indeling.py", "terug", "--rij", rij, "--data", ax42, "--lijst", slecht,
-                              "--manifest", MANIFEST], toon=False)
+                              "--manifest", MANIFEST, *seo_args(log, tmp)], toon=False)
         log.eis("negatief: teruggekomen lijst met code -> ROOD", rc == 1 and "(CODE)" in out)
         (ax42 / "trends-v2b/werkplek-keten.json").write_text("{}")
         rc, out = draai(log, args, toon=False)
@@ -543,27 +586,231 @@ def proef_terugzet(log):
         leeg_weg(tmp)
 
 
+# ---------------------------------------------------------------------------------------------------------------- fix1 (Astra NO_GO)
+
+def seo_args(log, tmp: Path, berichten=None, mac=None):
+    """Een lege (of gevulde) AX42-SEO-inbox + SEO-TERUG.sha256 en een Mac-inbox in TMPDIR (nooit de echte ~/Developer/blog-seo-geo)."""
+    ax42, inbox = tmp / f"seo-ax42-{len(log.regels)}", tmp / f"seo-mac-{len(log.regels)}"
+    ax42.mkdir()
+    inbox.mkdir()
+    for naam, tekst in (berichten or {}).items():
+        (ax42 / naam).write_text(tekst, encoding="utf-8")
+    for naam, tekst in (mac or {}).items():
+        (inbox / naam).write_text(tekst, encoding="utf-8")
+    draai(log, [sys.executable, "-I", PAKKET / "indeling.py", "lijst", "--map", ax42, "--uit", ax42.with_suffix(".sha256")], toon=False)
+    return ["--seo-data", ax42, "--seo-lijst", ax42.with_suffix(".sha256"), "--seo-inbox", inbox]
+
+
+def mac_data(rij: Path) -> dict:
+    """sha256 van alle DATA-bestanden in de Mac-boom en de namen van opzij-mappen: wat 'terug' bij ROOD niet mag aanraken."""
+    man = indeling.manifest(MANIFEST)
+    return {**{r: indeling.sha(p) for r, p in indeling.loop(rij) if indeling.soort(r, man) == "DATA"},
+            **{f"opzij:{p.name}": "" for p in rij.glob("opzij-terugval-*")}}
+
+
+def terug_omgeving(log, tmp: Path):
+    """Kloon van live (Mac), splits, en een AX42-datamap die gelijk is aan data/ met een gewijzigde stand; plus DATA-TERUG.sha256."""
+    rij = kloon_rij(tmp / "rij")
+    uit = tmp / "uit"
+    rc, _ = splits(log, rij, uit)
+    log.eis("splits op de kloon: GROEN", rc == 0)
+    ax42 = tmp / "ax42-data"
+    subprocess.run(["cp", "-c", "-R", str(uit / "data"), str(ax42)], check=True)
+    stand = json.loads((ax42 / "trends-v2b/werkplek-stand.json").read_text())
+    stand["_rev"] = int(stand.get("_rev") or 0) + 1
+    (ax42 / "trends-v2b/werkplek-stand.json").write_text(json.dumps(stand, ensure_ascii=False))
+    lijst = tmp / "DATA-TERUG.sha256"
+    rc, _ = draai(log, [sys.executable, "-I", PAKKET / "indeling.py", "lijst", "--map", ax42, "--uit", lijst])
+    log.eis("lijst DATA-TERUG.sha256 van de AX42-datamap gemaakt", rc == 0 and lijst.is_file())
+    return rij, ax42, lijst
+
+
+def kent_seo():
+    return "--seo-lijst" in (PAKKET / "indeling.py").read_text()
+
+
+def proef_terug_afgekort(log):
+    """Astra P1-1: een lege of afgekorte teruglevering wordt geweigerd zonder iets op de Mac te wijzigen; een volledige slaagt."""
+    tmp = tmpmap("terug-afgekort")
+    try:
+        rij, ax42, lijst = terug_omgeving(log, tmp)
+        regels = lijst.read_text().splitlines(keepends=True)
+        romp = [r for r in regels if not r.startswith("#")]
+        log.regel(f"  DATA-TERUG.sha256: {len(romp)} regels + slotregel: {regels[-1].strip() if regels[-1].startswith('#') else 'GEEN'}")
+        varianten = tmp / "varianten"
+        varianten.mkdir()
+        leeg_dir = tmp / "lege-teruglevering"
+        (leeg_dir / "trends-v2b").mkdir(parents=True)
+        def bestand(naam, tekst):
+            (varianten / naam).write_text(tekst)
+            return varianten / naam
+        gevallen = [
+            ("lege lijst (/dev/null) en niet-bestaande datamap (Astra-repro)", Path("/dev/null"), tmp / "niet-bestaande-teruglevering"),
+            ("lege lijst (/dev/null) bij de volledige datamap", Path("/dev/null"), ax42),
+            ("lege lijst (/dev/null) bij een lege datamap", Path("/dev/null"), leeg_dir),
+            ("lijst afgekort tot de helft (zonder slotregel)", bestand("half.sha256", "".join(romp[:len(romp) // 2])), ax42),
+            ("lijst halverwege een regel afgebroken", bestand("kapot.sha256", "".join(regels)[:len("".join(regels)) // 3]), ax42),
+            ("lijst zonder de laatste regel, slotregel behouden", bestand("min1.sha256", "".join(romp[:-1]) + regels[-1]), ax42),
+        ]
+        voor = mac_data(rij)
+        log.regel(f"  Mac-data vóór: {len(voor)} bestanden")
+        for naam, l_, d in gevallen:
+            for echt in ([], ["--echt"]):
+                args = [sys.executable, "-I", PAKKET / "indeling.py", "terug", "--rij", rij, "--data", d, "--lijst", l_, "--manifest", MANIFEST]
+                if kent_seo():
+                    args += seo_args(log, tmp)
+                rc, out = draai(log, [*args, *echt], toon=False)
+                eerste = next((r for r in out.splitlines() if r.startswith(("ROOD", "TERUG"))), out.strip()[:160])
+                log.eis(f"weigert: {naam} {'(--echt)' if echt else '(droog)'} -> exit 1 'TERUG ROOD'", rc == 1 and "TERUG ROOD" in out,
+                        f"exit {rc}: {eerste[:180]}")
+                log.eis(f"  Mac-data ongewijzigd na {naam} {'(--echt)' if echt else '(droog)'}, geen opzij-map", mac_data(rij) == voor)
+        # kernbestand ontbreekt in map én lijst (consistent afgekort): ROOD
+        zonder_kern = tmp / "zonder-kern"
+        subprocess.run(["cp", "-c", "-R", str(ax42), str(zonder_kern)], check=True)
+        (zonder_kern / "trends-v2b/werkplek-keten.json").unlink()
+        draai(log, [sys.executable, "-I", PAKKET / "indeling.py", "lijst", "--map", zonder_kern, "--uit", tmp / "zonder-kern.sha256"], toon=False)
+        args = [sys.executable, "-I", PAKKET / "indeling.py", "terug", "--rij", rij, "--data", zonder_kern, "--lijst", tmp / "zonder-kern.sha256",
+                "--manifest", MANIFEST, "--echt", *(seo_args(log, tmp) if kent_seo() else [])]
+        rc, out = draai(log, args, toon=False)
+        log.eis("weigert: kernbestand werkplek-keten.json ontbreekt (map en lijst) -> ROOD 'kernbestand'", rc == 1 and "kernbestand" in out,
+                f"exit {rc}: {next((r for r in out.splitlines() if r.startswith(('ROOD', 'TERUG'))), '')[:160]}")
+        log.eis("  Mac-data ongewijzigd", mac_data(rij) == voor)
+        # volledige teruglevering slaagt
+        args = [sys.executable, "-I", PAKKET / "indeling.py", "terug", "--rij", rij, "--data", ax42, "--lijst", lijst, "--manifest", MANIFEST,
+                *(seo_args(log, tmp) if kent_seo() else [])]
+        rc, out = draai(log, [*args, "--echt"])
+        log.eis("volledige teruglevering --echt: TERUG KLAAR", rc == 0 and "TERUG KLAAR" in out)
+        log.eis("Mac-stand = AX42-stand", indeling.sha(rij / "trends-v2b/werkplek-stand.json") == indeling.sha(ax42 / "trends-v2b/werkplek-stand.json"))
+    finally:
+        leeg_weg(tmp)
+
+
+def proef_terug_seo(log):
+    """Astra P1-2: SEO-berichten van de AX42 gaan via de terugzetroute naar de Mac-inbox; bestaande Mac-berichten blijven staan."""
+    tz = (PAKKET / "terugzet-ax42-8812.sh").read_text()
+    rc, out = draai(log, ["/bin/bash", PAKKET / "terugzet-ax42-8812.sh"])
+    log.eis("terugzet droog: lijst van de SEO-inbox naar SEO-TERUG.sha256",
+            rc == 0 and "lijst --map /srv/studio/data/werkplek/seo-inbox --uit /srv/studio/tmp/overdracht/SEO-TERUG.sha256" in out)
+    log.eis("terugzet --echt maakt SEO-TERUG.sha256 en meldt de seo-inbox in TERUGZET GROEN",
+            '--map "$SEO" --uit "$OVERDRACHT/SEO-TERUG.sha256"' in tz and "$SEO/" in tz.split("TERUGZET GROEN", 1)[-1].split("\n", 1)[0])
+    lm = (PAKKET / "LEES-MIJ.md").read_text()
+    log.eis("LEES-MIJ 10b/10c: seo-inbox en SEO-TERUG.sha256 mee, terug met --seo-data/--seo-lijst",
+            "/srv/studio/data/werkplek/seo-inbox/` naar `terug-<tijd>/seo-inbox/`" in lm and "--seo-data $T/seo-inbox --seo-lijst $T/SEO-TERUG.sha256" in lm)
+    tmp = tmpmap("terug-seo")
+    try:
+        rij, ax42, lijst = terug_omgeving(log, tmp)
+        slug, versie = "proef-ax42", 2
+        prefix = f"WERKPLEK_AAN_SEO_GEO_NAMETING_{slug.upper().replace('-', '_')}_V{versie}_"
+        nieuw = f"{prefix}20261210.md"                       # op de AX42 gemaakt
+        gedeeld = "WERKPLEK_AAN_SEO_GEO_NAMETING_AI_TRENDS_V1_20261201.md"  # stond al op de Mac en ging mee naar de AX42
+        mac_eigen = "SEO_GEO_AAN_TOEZICHT_OCHTEND_2026-12-05.md"          # alleen op de Mac (blog-seo-geo schrijft daar door)
+        ax42_seo = tmp / "ax42-seo-inbox"
+        ax42_seo.mkdir()
+        (ax42_seo / nieuw).write_text("# WERKPLEK aan SEO/GEO: nameting Proef AX42\n\nop de AX42 gemeld\n", encoding="utf-8")
+        (ax42_seo / gedeeld).write_text("# WERKPLEK aan SEO/GEO: nameting AI-trends\n", encoding="utf-8")
+        inbox = tmp / "mac-inbox"
+        inbox.mkdir()
+        (inbox / gedeeld).write_text("# WERKPLEK aan SEO/GEO: nameting AI-trends\n", encoding="utf-8")
+        (inbox / mac_eigen).write_text("# SEO/GEO aan TOEZICHT\n\nalleen op de Mac\n", encoding="utf-8")
+        voor_mac = {n: indeling.sha(inbox / n) for n in (gedeeld, mac_eigen)}
+        seo_lijst = tmp / "SEO-TERUG.sha256"
+        rc, _ = draai(log, [sys.executable, "-I", PAKKET / "indeling.py", "lijst", "--map", ax42_seo, "--uit", seo_lijst])
+        log.eis("lijst SEO-TERUG.sha256 van de AX42-inbox: 2 berichten", rc == 0 and nieuw in seo_lijst.read_text() and gedeeld in seo_lijst.read_text())
+        args = [sys.executable, "-I", PAKKET / "indeling.py", "terug", "--rij", rij, "--data", ax42, "--lijst", lijst, "--manifest", MANIFEST,
+                "--seo-data", ax42_seo, "--seo-lijst", seo_lijst, "--seo-inbox", inbox]
+        # conflict eerst: zelfde naam, andere inhoud op de Mac -> ROOD, niets verplaatst
+        conflict = tmp / "mac-inbox-conflict"
+        subprocess.run(["cp", "-c", "-R", str(inbox), str(conflict)], check=True)
+        (conflict / gedeeld).write_text("# andere inhoud op de Mac\n", encoding="utf-8")
+        voor = mac_data(rij)
+        rc, out = draai(log, [*args[:-1], conflict, "--echt"], toon=False)
+        log.eis("conflict (zelfde naam, andere inhoud in de Mac-inbox) -> ROOD, niets verplaatst of overschreven",
+                rc == 1 and "nooit overschrijven" in out and mac_data(rij) == voor and not (conflict / nieuw).exists()
+                and (conflict / gedeeld).read_text() == "# andere inhoud op de Mac\n", f"exit {rc}: {out.strip().splitlines()[0][:160] if out.strip() else ''}")
+        rc, out = draai(log, args)
+        log.eis("terug droog: SEO DROOG 2 berichten, 1 nieuw, 1 al gelijk; inbox ongewijzigd",
+                rc == 0 and "SEO DROOG: 2 berichten van de AX42, 1 nieuw" in out and not (inbox / nieuw).exists())
+        rc, out = draai(log, [*args, "--echt"])
+        log.eis("terug --echt: TERUG KLAAR en SEO KLAAR", rc == 0 and "TERUG KLAAR" in out and "SEO KLAAR" in out)
+        log.eis("nieuw AX42-bericht staat in de Mac-inbox, byte-gelijk",
+                (inbox / nieuw).is_file() and indeling.sha(inbox / nieuw) == indeling.sha(ax42_seo / nieuw))
+        log.eis("bestaande Mac-berichten ongewijzigd (gedeeld en alleen-Mac)", all(indeling.sha(inbox / n) == s for n, s in voor_mac.items()))
+        # de controle op eerdere meldingen van de server (seo_paneel.gemeld) ziet het AX42-bericht nu op de Mac: geen dubbele melding
+        proef = ("import sys, types; sys.path.insert(0, sys.argv[1]); import seo_paneel as s\n"
+                 "print('gemeld', s.gemeld(types.SimpleNamespace(SEO_INBOX=sys.argv[2]), sys.argv[3], int(sys.argv[4])))")
+        rc, out = draai(log, [MAC_PY, "-B", "-c", proef, rij / "trends-v2b", inbox, slug, versie], env=schone_env(tmp, None))
+        log.eis(f"seo_paneel.gemeld (live code) ziet het AX42-bericht in de Mac-inbox voor {slug} v{versie}", rc == 0 and nieuw in out, out.strip()[:160])
+    finally:
+        leeg_weg(tmp)
+
+
+def proef_node_runtime(log):
+    """Astra P2: node is een gecontroleerde runtimevoorwaarde (als studio, PATH van de dienst) en de check onderscheidt met/zonder node."""
+    tekst = (PAKKET / "installeer-ax42-8812.sh").read_text()
+    tmp = tmpmap("node-runtime")
+    try:
+        lijsten = tmp / "lijsten"
+        lijsten.mkdir()
+        (lijsten / "CODE.sha256").write_text("")
+        (lijsten / "DATA.sha256").write_text("")
+        rc, uit = draai(log, ["/bin/bash", PAKKET / "installeer-ax42-8812.sh", "--env", env_bestand(tmp), "--lijsten", lijsten])
+        stap6 = uit.split("STAP 6 ", 1)[-1].split("STAP 7 ", 1)[0]
+        stap14 = uit.split("STAP 14 ", 1)[-1].split("STAP 15 ", 1)[0]
+        log.eis("droog exit 0", rc == 0)
+        log.eis("stap 6 toetst node als studio met het PATH van de dienst (systemd-run -p User=studio node --version)",
+                "systemd-run --quiet --wait --pipe --collect -p User=studio node --version" in stap6, stap6.strip().splitlines()[0][:120] if stap6.strip() else "")
+        log.eis("stap 14 roept social_leesadapter (node) aan als studio met de afscherming van de dienst",
+                "social_leesindeling" in stap14 and "-p User=studio" in stap14 and "ProtectSystem=strict" in stap14)
+        log.eis("echte modus: rood als node ontbreekt of de adapter faalt",
+                'rood "node niet te starten als $GEBRUIKER' in tekst and 'rood "social_leesadapter (node) gaf exit $rc' in tekst)
+        log.eis("LEES-MIJ noemt node als runtimevoorwaarde", "**Node** op het PATH van de dienst" in (PAKKET / "LEES-MIJ.md").read_text())
+        m = re.search(r"^SOCIAAL_PY='([^']*)'$", tekst, re.M)
+        log.eis("SOCIAAL_PY in het installatiescript", m is not None)
+        if m:
+            rij = kloon_rij(tmp / "rij")
+            werk = rij / "trends-v2b"
+            rc, out = draai(log, [MAC_PY, "-B", "-c", m.group(1), werk], env=schone_env(tmp, None, node=False))
+            log.eis("zelfde check zonder node op het PATH -> exit 1, FileNotFoundError 'node'", rc == 1 and "No such file or directory: 'node'" in out)
+            rc, out = draai(log, [MAC_PY, "-B", "-c", m.group(1), werk], env=schone_env(tmp, None, node=True))
+            log.eis("zelfde check met node op het PATH -> exit 0, 'social-leesadapter via node: []'",
+                    rc == 0 and "social-leesadapter via node: []" in out)
+    finally:
+        leeg_weg(tmp)
+
+
 PROEFLIJST = {"syntaxis": proef_syntaxis, "unit": proef_unit, "droog": proef_droog, "indeling": proef_indeling, "start": proef_start,
-              "rookproef-http": proef_rookproef_http, "rookproef-browser": proef_rookproef_browser, "terugzet": proef_terugzet}
+              "rookproef-http": proef_rookproef_http, "rookproef-browser": proef_rookproef_browser, "terugzet": proef_terugzet,
+              "terug-afgekort": proef_terug_afgekort, "terug-seo": proef_terug_seo, "node-runtime": proef_node_runtime}
 
 
 def main():
+    global PAKKET, PROEVEN, MANIFEST, ZONDER_NODE
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--alle", action="store_true")
     ap.add_argument("--proef", action="append", choices=sorted(PROEFLIJST))
+    ap.add_argument("--pakket", help="ander pakket toetsen (rood-vóór: proeven/voor-fix1)")
+    ap.add_argument("--logmap", help="map voor de logs (standaard proeven/ van dit pakket)")
+    ap.add_argument("--voorvoegsel", default="", help="voor de proefnaam in log en bestandsnaam (bv. roodvoor-)")
+    ap.add_argument("--zonder-node", action="store_true", help="proefserver zoals vóór fix1: PATH /usr/bin:/bin, geen node")
     a = ap.parse_args()
     namen = list(PROEFLIJST) if a.alle else (a.proef or [])
     if not namen:
         ap.error("kies --alle of --proef <naam>")
+    if a.pakket:
+        PAKKET = Path(a.pakket).resolve()
+        MANIFEST = PAKKET / "bron-498ed08d" / "MANIFEST.sha256"
+    if a.logmap:
+        PROEVEN = Path(a.logmap).resolve()
+    ZONDER_NODE = a.zonder_node
     rood = 0
     for naam in namen:
-        log = Log(naam)
+        log = Log(naam, a.voorvoegsel)
         try:
             PROEFLIJST[naam](log)
         except Exception as e:  # noqa: BLE001  een onverwachte fout is ROOD, nooit stil
             log.eis(f"onverwachte fout: {type(e).__name__}: {e}"[:300], False)
         code = log.sluit()
-        print(f"PROEF {naam} {PROEVEN / (naam + '.log')} exit={code}")
+        print(f"PROEF {log.naam} {PROEVEN / (log.naam + '.log')} exit={code}")
         rood += code
     sys.exit(1 if rood else 0)
 

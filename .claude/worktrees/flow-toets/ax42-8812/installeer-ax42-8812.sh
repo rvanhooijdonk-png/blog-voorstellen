@@ -17,6 +17,8 @@
 #   /srv/studio/tmp/werkplek               TMPDIR van de dienst;  /srv/studio/tmp/werkplek-overlay  workdir van de overlay (root)
 #   /srv/studio/code/venv-werkplek         interpreter;  /srv/studio/code/trend-pipeline  codepin (root)
 #   Buiten /srv alleen: /etc/werkplek-8812/gemini en de twee units in /etc/systemd/system/.
+# Runtime (fix1, Astra P2): node op het PATH van de dienst (systemd-standaard, bv. /usr/bin/node). social_leesadapter.py (stand 498ed08d)
+#   roept 'node -e' aan; werkplek_server.py importeert die adapter (o.a. /werkboard-demo.html). Stap 6 en 14 toetsen dit als studio.
 #
 # Stappen (elke stap GROEN vóór de volgende; bij ROOD: 'AFGEBROKEN bij stap <n>'):
 #    1 pakket     BRON-SHA256SUMS klopt; bron-498ed08d/MANIFEST.sha256 heeft sha8 498ed08d
@@ -25,7 +27,7 @@
 #    4 basis      gebruiker studio; /srv/studio, code, data, data/werkplek, data/werkplek/seo-inbox, tmp, tmp/werkplek = studio:studio 750;
 #                 tmp/werkplek-overlay = root 700; mountpunt code/werkplek leeg of al onze overlay
 #    5 codepin    schone checkout op precies WERKPLEK_CODE_COMMIT, van root, niet schrijfbaar voor studio
-#    6 python     /srv/studio/code/venv-werkplek/bin/python
+#    6 runtime    /srv/studio/code/venv-werkplek/bin/python; node als studio met het PATH van de dienst (systemd-run)
 #    7 code+data  indeling.py controleer: code = MANIFEST 73/73 en = CODE.sha256; data = DATA.sha256 (of vorm); geen code in data
 #    8 eigenaar   code root:studio (dirs 750, bestanden 640); data studio:studio; studio kan niet in de code schrijven
 #    9 credential /etc/werkplek-8812/gemini: root, 600, niet leeg (inhoud nooit gelezen of getoond)
@@ -33,7 +35,8 @@
 #   11 ax42-laag  werkplek-code.conf (CODE=, ORIGIN=, SEO_INBOX=) en werkplek_ax42_start.py plaatsen
 #   12 units      beide units plaatsen + systemd-analyze verify
 #   13 overlay    mount starten; type overlay; server in de overlay = manifest-sha; conf = AX42-laag; schrijfproef als studio landt in data
-#   14 controle   --controleer als studio met de credential (systemd-run): configuratie in orde, gemini-credential aanwezig
+#   14 controle   --controleer als studio met de credential (systemd-run): configuratie in orde, gemini-credential aanwezig;
+#                 social_leesadapter via node als studio in de overlay (zelfde afscherming als de dienst)
 #   15 start      daemon-reload, enable --now
 #   16 gezond     is-active = active en HTTP 200 op /module-werkplek.html (hooguit 30 s)
 #   17 listener   precies één listener op 127.0.0.1:8812 en die is de MainPID
@@ -83,7 +86,7 @@ while [ $# -gt 0 ]; do
     --data-draaiend) DATAVORM=--data-bestaand ;;
     --env) [ $# -ge 2 ] || { echo "gebruik: $0 --env <bestand> --lijsten <map> [--droog|--echt] [--data-draaiend]" >&2; exit 2; }; ENVBESTAND=$2; shift ;;
     --lijsten) [ $# -ge 2 ] || { echo "gebruik: $0 --env <bestand> --lijsten <map> [--droog|--echt] [--data-draaiend]" >&2; exit 2; }; LIJSTEN=$2; shift ;;
-    -h|--help) sed -n '2,45p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,46p' "$0"; exit 0 ;;
     *) echo "onbekende optie: $1 (gebruik --env <bestand> --lijsten <map> [--droog|--echt] [--data-draaiend])" >&2; exit 2 ;;
   esac
   shift
@@ -239,10 +242,18 @@ if ! nvt "git -C $WERKPLEK_CODE rev-parse HEAD = $WERKPLEK_CODE_COMMIT"; then
   groen "schone checkout op $head, van root, alleen-lezen voor $GEBRUIKER"
 fi
 
-stap 6 "python $PY"
-if ! nvt "$PY bestaat"; then
+stap 6 "runtime: python $PY en node (als $GEBRUIKER, PATH van de dienst)"
+NODEPROEF=(systemd-run --quiet --wait --pipe --collect -p "User=$GEBRUIKER" node --version)
+if ! nvt "$PY bestaat; ${NODEPROEF[*]} (social_leesadapter.py roept node aan)"; then
   [ -x "$PY" ] || rood "$PY ontbreekt of is niet uitvoerbaar"
-  groen "$($PY --version 2>&1)"
+  if [ "$MODUS" = echt ]; then
+    echo "   ECHT> ${NODEPROEF[*]}"
+    nodeversie=$("${NODEPROEF[@]}" 2>&1) || rood "node niet te starten als $GEBRUIKER met het PATH van de dienst (social_leesadapter.py roept node aan): $nodeversie"
+    groen "$($PY --version 2>&1); node $nodeversie als $GEBRUIKER"
+  else
+    groen "$($PY --version 2>&1)"
+    doe "${NODEPROEF[@]}"
+  fi
 fi
 
 stap 7 "code en data (indeling.py controleer)"
@@ -342,6 +353,20 @@ if [ "$MODUS" = echt ]; then
   groen "configuratie, imports, origin en credential in orde als $GEBRUIKER"
 else
   doe "${CONTROLE[@]}"
+fi
+SOCIAAL_PY='import sys; sys.path.insert(0, sys.argv[1]); from social_leesadapter import social_leesindeling; print("social-leesadapter via node:", social_leesindeling({"blokken": []}))'
+SOCIAAL=(systemd-run --quiet --wait --pipe --collect -p "User=$GEBRUIKER" -p "WorkingDirectory=$WERK" -p NoNewPrivileges=yes
+         -p ProtectSystem=strict -p ProtectHome=yes -p "ReadWritePaths=$OVERLAY $SEO $DIENSTTMP" -p PrivateTmp=yes
+         -E PYTHONDONTWRITEBYTECODE=1 -E "TMPDIR=$DIENSTTMP" "$PY" -c "$SOCIAAL_PY" "$WERK")
+if [ "$MODUS" = echt ]; then
+  echo "   ECHT> ${SOCIAAL[*]}"
+  uit=$("${SOCIAAL[@]}" 2>&1); rc=$?
+  printf '%s\n' "$uit" | sed 's/^/   | /'
+  [ $rc = 0 ] || rood "social_leesadapter (node) gaf exit $rc als $GEBRUIKER"
+  case $uit in *"social-leesadapter via node: []"*) ;; *) rood "social_leesadapter (node) gaf niet de verwachte lege indeling" ;; esac
+  groen "social_leesadapter via node in orde als $GEBRUIKER"
+else
+  doe "${SOCIAAL[@]}"
 fi
 
 stap 15 "start"

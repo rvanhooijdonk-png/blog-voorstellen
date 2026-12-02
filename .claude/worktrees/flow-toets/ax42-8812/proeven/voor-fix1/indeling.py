@@ -1,0 +1,319 @@
+#!/usr/bin/env python3
+"""indeling.py (ax42-8812-498ed08d): de werkplek 8812 gesplitst in CODE en DATA, zodat op de AX42 de staat los van de code staat en B2
+alleen /srv/studio/data back-upt. Alleen standaardbibliotheek; draai met python3 -I.
+
+  splits    (Mac, bron alleen lezen) maakt twee kopieën naast elkaar: <uit>/code/ en <uit>/data/, plus <uit>/CODE.sha256,
+            <uit>/DATA.sha256, <uit>/WEG.lijst en <uit>/INDELING.txt. Eist dat live trends-v2b stand 498ed08d is (73/73 tegen MANIFEST).
+            VERHUIS brengt code/ naar /srv/studio/code/werkplek-498ed08d en data/ naar /srv/studio/data/werkplek/boven, via de eigen route.
+  controleer (AX42 of Mac) na plaatsen: code = MANIFEST (73/73) en = CODE.sha256 (geen bestand te veel of te weinig); data = DATA.sha256
+            (of met --data-bestaand: alleen de vorm, voor een draaiende werkplek); nergens code in data en geen data in code.
+  lijst     sha256-lijst van een map, zonder WEG (voor de terugweg: DATA-TERUG.sha256 van /srv/studio/data/werkplek/boven).
+  terug     (Mac) teruggekomen data in de rij-artikelen-boom zetten; huidige databestanden eerst opzij (niets gewist). Standaard droog.
+
+Indeling (regels in deze volgorde, pad relatief t.o.v. de rij-artikelen-wortel):
+  WEG   niet verhuizen: __pycache__/, .pytest_cache/, *.pyc, .DS_Store, elke .werkplek-sessies (sessies NIET: runtime, de server
+        maakt ze opnieuw; ook in artikelen/<slug>/), .lock-* en *.dood.* (sloten van een draaiende server).
+  DATA  alles onder <maker>/uit/ (makeruitvoer die de server via /uit/ toont) en alles onder de staatmappen van trends-v2b: uitingen/,
+        artikelen/, werkplek-media/, wp-concept/, a2-fotos/ (ongeacht de extensie: daar schrijft de server).
+  CODE  trends-v2b-bestanden uit MANIFEST.sha256 (stand 498ed08d) en overige trends-v2b-bestanden met een programma-extensie
+        (.py .html .js .cjs .mjs .css .sh .conf) of een reservekopie daarvan (naam.py.voor-*).
+  DATA  al het overige in trends-v2b: werkplek-stand.json, werkplek-keten.json, werkplek-taken.jsonl, v5_writer.json, kosten, kanaal,
+        verzoeken, akkoorden, artikelteksten (.md/.json), logs en reviews, beelden.
+Exit 0 = GROEN, 1 = ROOD, 2 = verkeerd gebruik.
+"""
+import argparse
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+STAND = "498ed08d"
+MAKERS = ("social-linkedin", "infographic", "keynote-dias", "explainer", "ebook")  # = PROEF_TOEGESTAAN in werkplek_server.py
+STAATMAPPEN = ("uitingen", "artikelen", "werkplek-media", "wp-concept", "a2-fotos")
+CODE_EXT = (".py", ".html", ".js", ".cjs", ".mjs", ".css", ".sh", ".conf")
+KERN = ("trends-v2b/werkplek-stand.json", "trends-v2b/werkplek-keten.json", "trends-v2b/werkplek-taken.jsonl", "trends-v2b/v5_writer.json")
+
+
+def sha(p: Path) -> str:
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for blok in iter(lambda: f.read(1 << 20), b""):
+            h.update(blok)
+    return h.hexdigest()
+
+
+def lees_lijst(p: Path) -> dict:
+    uit = {}
+    for regel in p.read_text(encoding="utf-8").splitlines():
+        if regel.strip() and not regel.startswith("#"):
+            s, naam = regel.split("  ", 1)
+            uit[naam] = s
+    return uit
+
+
+def schrijf_lijst(p: Path, lijst: dict):
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text("".join(f"{s}  {n}\n" for n, s in sorted(lijst.items())), encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def manifest(p: Path) -> dict:
+    """MANIFEST.sha256 van de livegang; paden relatief t.o.v. trends-v2b. De stand-sha8 is de sha256 van het manifestbestand zelf."""
+    if sha(p)[:8] != STAND:
+        raise SystemExit(f"ROOD manifest {p} heeft sha8 {sha(p)[:8]}, verwacht {STAND}")
+    return {f"trends-v2b/{n}": s for n, s in lees_lijst(p).items()}
+
+
+def soort(rel: str, man: dict) -> str:
+    delen = rel.split("/")
+    naam = delen[-1]
+    if any(d in ("__pycache__", ".pytest_cache") for d in delen) or naam.endswith(".pyc") or naam == ".DS_Store":
+        return "WEG"
+    if delen[0] == "trends-v2b" and (naam == ".werkplek-sessies" or any(d.startswith(".lock-") or ".dood." in d for d in delen[1:])):
+        return "WEG"  # ook in artikelen/<slug>/: elk artikel heeft eigen sessies en sloten
+    if delen[0] in MAKERS:
+        return "DATA" if len(delen) >= 3 and delen[1] == "uit" else "NIET"  # makercode hoort niet bij de werkplek
+    if delen[0] != "trends-v2b":
+        return "NIET"
+    if len(delen) >= 3 and delen[1] in STAATMAPPEN:
+        return "DATA"
+    if rel in man:
+        return "CODE"
+    stam = naam.split(".voor-")[0] if ".voor-" in naam else naam
+    if stam.endswith(CODE_EXT):
+        return "CODE"
+    return "DATA"
+
+
+def loop(wortel: Path):
+    """Alle gewone bestanden onder trends-v2b en <maker>/uit (relatief pad). Symlinks zijn ROOD: de werkplek heeft er geen (17:0x)."""
+    for top in ("trends-v2b", *(f"{m}/uit" for m in MAKERS)):
+        t = wortel / top
+        if not t.exists():
+            continue
+        for d, mappen, bestanden in os.walk(t):
+            mappen.sort()
+            for b in sorted(bestanden + [m for m in mappen if os.path.islink(os.path.join(d, m))]):
+                p = Path(d) / b
+                rel = p.relative_to(wortel).as_posix()
+                if p.is_symlink():
+                    raise SystemExit(f"ROOD symlink in de bron: {rel}")
+                if p.is_file():
+                    yield rel, p
+
+
+def kopieer(bron: Path, doel: Path):
+    doel.parent.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "darwin":  # APFS-kloon: geen extra ruimte, bron blijft onaangeroerd
+        subprocess.run(["cp", "-c", "-p", str(bron), str(doel)], check=True)
+    else:
+        shutil.copy2(bron, doel)
+
+
+def splits(a) -> int:
+    wortel, uit = Path(a.bron).resolve(), Path(a.uit)
+    man = manifest(Path(a.manifest))
+    if uit.exists() and any(uit.iterdir()):
+        print(f"ROOD {uit} bestaat al en is niet leeg (nooit overschrijven)")
+        return 1
+    voor = {rel: (p.stat().st_size, p.stat().st_mtime_ns) for rel, p in loop(wortel)}
+    code, data, weg, fout = {}, {}, [], []
+    for rel, p in loop(wortel):
+        s = soort(rel, man)
+        if s == "CODE":
+            code[rel] = sha(p)
+        elif s == "DATA":
+            data[rel] = sha(p)
+        elif s == "WEG":
+            weg.append(rel)
+    for rel, s in man.items():
+        if rel not in code:
+            fout.append(f"manifestbestand ontbreekt live: {rel}")
+        elif code[rel] != s:
+            fout.append(f"live wijkt af van manifest {STAND}: {rel} {code[rel][:12]} (verwacht {s[:12]})")
+    for k in KERN:
+        if k not in data:
+            fout.append(f"kernbestand van de staat ontbreekt: {k}")
+    if fout:
+        for f in fout:
+            print("ROOD", f)
+        return 1
+    print(f"MANIFEST {STAND}: 73/73 gelijk aan live" if len(man) == 73 else f"MANIFEST {STAND}: {len(man)}/{len(man)} gelijk aan live")
+    if not a.echt:
+        print(f"DROOG: CODE {len(code)} bestanden, DATA {len(data)} bestanden ({sum((wortel / r).stat().st_size for r in data)} bytes),"
+              f" WEG {len(weg)}; niets gekopieerd (--echt om te kopiëren naar {uit}/code en {uit}/data)")
+        return 0
+    uit.mkdir(parents=True, exist_ok=True)
+    for lijst, deel in ((code, "code"), (data, "data")):
+        for rel in lijst:
+            kopieer(wortel / rel, uit / deel / rel)
+    na = {rel: (p.stat().st_size, p.stat().st_mtime_ns) for rel, p in loop(wortel)}
+    veranderd = sorted(r for r in set(voor) | set(na) if voor.get(r) != na.get(r) and soort(r, man) != "WEG")
+    if veranderd:
+        print(f"ROOD de bron veranderde tijdens het kopiëren ({len(veranderd)}: {', '.join(veranderd[:5])}); stop eerst de schrijvers")
+        return 1
+    for lijst, deel in ((code, "code"), (data, "data")):
+        for rel, s in lijst.items():
+            if sha(uit / deel / rel) != s:
+                print(f"ROOD kopie wijkt af: {deel}/{rel}")
+                return 1
+    schrijf_lijst(uit / "CODE.sha256", code)
+    schrijf_lijst(uit / "DATA.sha256", data)
+    (uit / "WEG.lijst").write_text("".join(f"{r}\n" for r in sorted(weg)), encoding="utf-8")
+    (uit / "INDELING.txt").write_text(
+        f"stand {STAND} gesplitst {time.strftime('%Y-%m-%d %H:%M:%S')} uit {wortel}\n"
+        f"CODE {len(code)} bestanden -> /srv/studio/code/werkplek-{STAND}\n"
+        f"DATA {len(data)} bestanden, {sum((uit / 'data' / r).stat().st_size for r in data)} bytes -> /srv/studio/data/werkplek/boven\n"
+        f"WEG {len(weg)} bestanden (niet verhuisd)\n", encoding="utf-8")
+    print(f"SPLITS KLAAR: CODE {len(code)} -> {uit}/code, DATA {len(data)} -> {uit}/data, WEG {len(weg)}; lijsten CODE.sha256 en DATA.sha256")
+    return 0
+
+
+def inhoud(map_: Path) -> dict:
+    uit = {}
+    for d, mappen, bestanden in os.walk(map_):
+        for b in bestanden + [m for m in mappen if os.path.islink(os.path.join(d, m))]:
+            p = Path(d) / b
+            uit[p.relative_to(map_).as_posix()] = p
+    return uit
+
+
+def controleer(a) -> int:
+    man = manifest(Path(a.manifest))
+    code_lijst = lees_lijst(Path(a.lijsten) / "CODE.sha256")
+    data_lijst = lees_lijst(Path(a.lijsten) / "DATA.sha256")
+    fout = []
+    # de lijsten zelf: indeling klopt met de regels en het manifest zit volledig in CODE
+    for rel in code_lijst:
+        if soort(rel, man) != "CODE":
+            fout.append(f"CODE.sha256 bevat {rel} ({soort(rel, man)})")
+    for rel in data_lijst:
+        if soort(rel, man) != "DATA":
+            fout.append(f"DATA.sha256 bevat {rel} ({soort(rel, man)})")
+    for rel in set(code_lijst) & set(data_lijst):
+        fout.append(f"in CODE en DATA: {rel}")
+    code = inhoud(Path(a.code))
+    for rel, p in code.items():
+        if p.is_symlink() or not p.is_file():
+            fout.append(f"code: geen gewoon bestand: {rel}")
+    goed = 0
+    for rel, s in man.items():
+        if rel not in code:
+            fout.append(f"code: manifestbestand ontbreekt: {rel}")
+        elif sha(code[rel]) != s:
+            fout.append(f"code: wijkt af van manifest {STAND}: {rel}")
+        else:
+            goed += 1
+    for rel in sorted(set(code) - set(code_lijst)):
+        fout.append(f"code: bestand te veel: {rel}")
+    for rel, s in code_lijst.items():
+        if rel not in code:
+            fout.append(f"code: ontbreekt: {rel}")
+        elif rel not in man and sha(code[rel]) != s:
+            fout.append(f"code: wijkt af van CODE.sha256: {rel}")
+    data = inhoud(Path(a.data))
+    for rel, p in data.items():
+        if p.is_symlink():
+            fout.append(f"data: symlink: {rel}")
+        elif p.is_file() and soort(rel, man) == "CODE":
+            fout.append(f"data: code in de datamap: {rel}")
+        elif p.is_file() and rel in man:
+            fout.append(f"data: manifestbestand in de datamap: {rel}")
+    for k in KERN:
+        if k not in data:
+            fout.append(f"data: kernbestand ontbreekt: {k}")
+    if not a.data_bestaand:
+        for rel in sorted(set(data) - set(data_lijst)):
+            if soort(rel, man) != "WEG":
+                fout.append(f"data: bestand te veel: {rel}")
+        for rel, s in data_lijst.items():
+            if rel not in data:
+                fout.append(f"data: ontbreekt: {rel}")
+            elif sha(data[rel]) != s:
+                fout.append(f"data: wijkt af van DATA.sha256: {rel}")
+    for f in fout[:40]:
+        print("ROOD", f)
+    if fout:
+        print(f"CONTROLE ROOD: {len(fout)} afwijking(en)")
+        return 1
+    print(f"MANIFEST {STAND}: {goed}/{len(man)} sha256 gelijk in {a.code}")
+    print(f"CODE: {len(code)} bestanden = CODE.sha256 ({len(code_lijst)}); DATA: {len(data)} bestanden"
+          + (" (vorm: geen code, kern aanwezig)" if a.data_bestaand else f" = DATA.sha256 ({len(data_lijst)})"))
+    print("CONTROLE GROEN")
+    return 0
+
+
+def lijst(a) -> int:
+    schrijf_lijst(Path(a.uit), {rel: sha(p) for rel, p in inhoud(Path(a.map)).items()  # sessies en sloten (WEG) gaan niet mee terug
+                                if p.is_file() and not p.is_symlink() and soort(rel, {}) != "WEG"})
+    print(f"LIJST {a.uit}: {len(lees_lijst(Path(a.uit)))} bestanden")
+    return 0
+
+
+def terug(a) -> int:
+    """Teruggekomen data (DATA-TERUG.sha256 + map) terug in de rij-artikelen-boom. Code blijft zoals hij op de Mac staat."""
+    man = manifest(Path(a.manifest))
+    rij, data = Path(a.rij).resolve(), Path(a.data)
+    terug_lijst = lees_lijst(Path(a.lijst))
+    fout = [f"teruggekomen lijst bevat {r} ({soort(r, man)})" for r in terug_lijst if soort(r, man) != "DATA"]
+    fout += [f"teruggekomen data ontbreekt of wijkt af: {r}" for r, s in terug_lijst.items()
+             if not (data / r).is_file() or sha(data / r) != s]
+    if fout:
+        for f in fout[:40]:
+            print("ROOD", f)
+        return 1
+    nu = {rel: p for rel, p in loop(rij) if soort(rel, man) == "DATA"}
+    opzij = rij / f"opzij-terugval-{time.strftime('%Y%m%d-%H%M%S')}"
+    weg_nu = sorted(set(nu) - set(terug_lijst))
+    anders = sorted(r for r in terug_lijst if r not in nu or sha(nu[r]) != terug_lijst[r])
+    print(f"TERUG {'ECHT' if a.echt else 'DROOG'}: {len(terug_lijst)} databestanden terug, {len(anders)} nieuw of gewijzigd,"
+          f" {len(weg_nu)} alleen op de Mac (gaan opzij naar {opzij})")
+    if not a.echt:
+        return 0
+    for r in sorted(set(anders) | set(weg_nu)):
+        if r in nu:
+            (opzij / r).parent.mkdir(parents=True, exist_ok=True)
+            os.replace(nu[r], opzij / r)
+    for r in anders:
+        kopieer(data / r, rij / r)
+    na = {rel: p for rel, p in loop(rij) if soort(rel, man) == "DATA"}
+    verschil = sorted(r for r in set(na) | set(terug_lijst) if r not in na or r not in terug_lijst or sha(na[r]) != terug_lijst[r])
+    if verschil:
+        print(f"ROOD na terugzetten wijkt de Mac-data af: {', '.join(verschil[:5])}")
+        return 1
+    print(f"TERUG KLAAR: Mac-data = DATA-TERUG.sha256 ({len(na)} bestanden); vorige versies in {opzij}")
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="actie", required=True)
+    s = sub.add_parser("splits")
+    s.add_argument("--bron", required=True, help="rij-artikelen-wortel (bevat trends-v2b en <maker>/uit)")
+    s.add_argument("--manifest", required=True)
+    s.add_argument("--uit", required=True)
+    s.add_argument("--echt", action="store_true")
+    c = sub.add_parser("controleer")
+    c.add_argument("--code", required=True, help="map met trends-v2b/ (de codelaag)")
+    c.add_argument("--data", required=True, help="map met trends-v2b/ en <maker>/uit (de datalaag)")
+    c.add_argument("--lijsten", required=True, help="map met CODE.sha256 en DATA.sha256")
+    c.add_argument("--manifest", required=True)
+    c.add_argument("--data-bestaand", action="store_true", help="data van een draaiende werkplek: alleen de vorm toetsen")
+    l_ = sub.add_parser("lijst")
+    l_.add_argument("--map", required=True)
+    l_.add_argument("--uit", required=True)
+    t = sub.add_parser("terug")
+    t.add_argument("--rij", required=True, help="rij-artikelen-wortel op de Mac")
+    t.add_argument("--data", required=True, help="teruggekomen datamap (inhoud van /srv/studio/data/werkplek/boven)")
+    t.add_argument("--lijst", required=True, help="DATA-TERUG.sha256")
+    t.add_argument("--manifest", required=True)
+    t.add_argument("--echt", action="store_true")
+    a = ap.parse_args(argv)
+    return {"splits": splits, "controleer": controleer, "lijst": lijst, "terug": terug}[a.actie](a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

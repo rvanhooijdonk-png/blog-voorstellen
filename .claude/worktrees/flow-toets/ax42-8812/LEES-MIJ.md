@@ -83,6 +83,7 @@ install -d -o root -g root -m 0755 /srv/studio/code/werkplek
 
 Daarna:
 - de venv `/srv/studio/code/venv-werkplek`: Python 3.10 of hoger, met de afhankelijkheden van trend-pipeline;
+- **Node** op het PATH van de dienst (het systemd-standaard-PATH, dus bijvoorbeeld `/usr/bin/node` of `/usr/local/bin/node`; niet alleen in een shellprofiel). De server importeert `social_leesadapter.py`, en die roept `node -e` aan (onder meer voor `/werkboard-demo.html`). Zonder Node geeft die route een serverfout. Installatiestap 6 en 14 toetsen dit als `studio` via `systemd-run`;
 - de codepin: `git clone <bestaande trend-pipeline-route> /srv/studio/code/trend-pipeline && git -C /srv/studio/code/trend-pipeline checkout --detach <commit> && chown -R root:root /srv/studio/code/trend-pipeline`. Dit mag geen worktree zijn.
 
 **B2:** neem `/srv/studio/data` op. `/srv/studio/code` en `/srv/studio/tmp` hoeven er niet in.
@@ -172,12 +173,14 @@ cd /srv/studio/code/pakket-werkplek-8812
 ```
 
 Eerst droog, dan echt. Het script heeft 20 stappen.
+- Stap 6 start `node --version` als `studio` met het PATH van de dienst. Is dat rood, installeer dan eerst Node (zie stap 1).
 - Stap 7 is de controle van stap 5, nog een keer.
 - Stap 12 draait `systemd-analyze verify` op beide units.
 - Stap 13 doet drie dingen:
   - de mount starten;
   - controleren dat het type `overlay` is, met de juiste lagen;
   - een schrijfproef als `studio`. Die moet in `/srv/studio/data/werkplek/boven` landen en niet in de code.
+- Stap 14 roept daarna ook `social_leesadapter` (en dus Node) aan als `studio`, met dezelfde afscherming als de dienst. Verwacht `social-leesadapter via node: []`.
 - Stap 19 is de HTTP-rookproef.
 
 Verwacht `INSTALLATIE GROEN: werkplek-8812 draait als studio, pid <n>, stand 498ed08d, staat in /srv/studio/data/werkplek/boven`.
@@ -225,6 +228,13 @@ De 9 pagina's zijn:
 De lijst van WEBSITE 22:1x heb ik niet teruggevonden. Wijkt die af, geef dan de juiste lijst mee met `--pagina` (herhaalbaar).
 
 Zonder `--chrome-proef` meet de proef alleen HTTP en meldt hij `BROWSER: niet gemeten`. Dat telt niet als 0 scriptfouten.
+
+**De socialroute die Node nodig heeft:**
+```
+python3 -I rookproef-8812.py --poort 8812 --pagina /werkboard-demo.html
+journalctl -u werkplek-8812 --since '-5 min' -o cat | grep -c 'Traceback (most recent call last)'
+```
+Verwacht `ROOKPROEF GROEN` en `0`. Een traceback in het journal is rood, ook als de pagina's 200 geven.
 
 **B2 bevat geen code:**
 ```
@@ -280,19 +290,33 @@ Verwacht `TERUGZET GROEN`. Dat betekent:
 - dienst en mount staan op disabled;
 - 8812 is vrij en er draait geen werkplekproces;
 - de units staan opzij in `opzij-<tijd>/`;
-- `/srv/studio/tmp/overdracht/DATA-TERUG.sha256` is gemaakt.
+- `/srv/studio/tmp/overdracht/DATA-TERUG.sha256` en `/srv/studio/tmp/overdracht/SEO-TERUG.sha256` zijn gemaakt. Beide eindigen op een slotregel (`# slot: <n> bestanden, inhoud-sha256 …`).
 
-**b. VERHUIS:** breng via de bestaande route `/srv/studio/data/werkplek/boven/` en `DATA-TERUG.sha256` naar de Mac, bijvoorbeeld naar `~/toezicht-gereedschap/verhuis-8812/terug-<tijd>/`.
+**b. VERHUIS:** breng via de bestaande route vier delen naar de Mac, bijvoorbeeld naar `~/toezicht-gereedschap/verhuis-8812/terug-<tijd>/`:
+- `/srv/studio/data/werkplek/boven/` naar `terug-<tijd>/boven/`;
+- `/srv/studio/data/werkplek/seo-inbox/` naar `terug-<tijd>/seo-inbox/`;
+- `DATA-TERUG.sha256` en `SEO-TERUG.sha256` naar `terug-<tijd>/`.
 
 **c. Richard (Mac):** de data terugzetten. De code op de Mac blijft onaangeroerd.
 
 ```
 cd <pakket>
-python3 -I indeling.py terug --rij ~/toezicht-gereedschap/rij-artikelen --data ~/toezicht-gereedschap/verhuis-8812/terug-<tijd>/boven --lijst ~/toezicht-gereedschap/verhuis-8812/terug-<tijd>/DATA-TERUG.sha256 --manifest bron-498ed08d/MANIFEST.sha256
-python3 -I indeling.py terug --rij ~/toezicht-gereedschap/rij-artikelen --data ~/toezicht-gereedschap/verhuis-8812/terug-<tijd>/boven --lijst ~/toezicht-gereedschap/verhuis-8812/terug-<tijd>/DATA-TERUG.sha256 --manifest bron-498ed08d/MANIFEST.sha256 --echt
+T=~/toezicht-gereedschap/verhuis-8812/terug-<tijd>
+python3 -I indeling.py terug --rij ~/toezicht-gereedschap/rij-artikelen --data $T/boven --lijst $T/DATA-TERUG.sha256 --seo-data $T/seo-inbox --seo-lijst $T/SEO-TERUG.sha256 --manifest bron-498ed08d/MANIFEST.sha256
+python3 -I indeling.py terug --rij ~/toezicht-gereedschap/rij-artikelen --data $T/boven --lijst $T/DATA-TERUG.sha256 --seo-data $T/seo-inbox --seo-lijst $T/SEO-TERUG.sha256 --manifest bron-498ed08d/MANIFEST.sha256 --echt
 ```
 
-Verwacht `TERUG KLAAR`. De vorige Mac-versies van gewijzigde of verwijderde databestanden staan dan in `rij-artikelen/opzij-terugval-<tijd>/`.
+Eerst controleert `terug` alles. Pas als alles klopt, verplaatst of kopieert hij iets:
+- de datamap bestaat en heeft `trends-v2b/`;
+- elke lijst heeft een kloppende slotregel, dus een lege of afgekorte lijst is rood;
+- de kernbestanden (`werkplek-stand.json`, `werkplek-keten.json`, `werkplek-taken.jsonl`, `v5_writer.json`) zitten erin;
+- lijst en map zijn gelijk: geen bestand te veel of te weinig, en elke sha klopt.
+
+Is één punt rood, dan meldt hij `TERUG ROOD … niets verplaatst of gekopieerd`.
+
+Verwacht `TERUG KLAAR` en `SEO KLAAR`.
+- De vorige Mac-versies van gewijzigde of verwijderde databestanden staan dan in `rij-artikelen/opzij-terugval-<tijd>/`.
+- De SEO-berichten van de AX42 staan in de Mac-inbox: `SEO_INBOX` uit `werkplek-code.conf`, anders `~/Developer/blog-seo-geo/berichten`. Bestaande Mac-berichten blijven staan. Heeft een bericht dezelfde naam maar een andere inhoud, dan is dat rood en wordt er niets overschreven.
 
 Start daarna de Mac-route:
 ```
@@ -319,4 +343,4 @@ De data blijft staan.
 - **Schrijven onder `ProtectSystem=strict`:** of de dienst via de overlay naar de upperdir kan schrijven, toetst stap 13 met `systemd-run` en dezelfde afscherming. Is die stap rood, dan heeft dit pakket geen terugval: meld het aan TOEZICHT.
 - **De browserrookproef op de AX42 heeft een chrome-headless-shell nodig.** Is die er niet, dan blijft "0 scriptfouten" daar open. HTTP 200 wordt wel gemeten.
 - **De WP-koppeling (Naar WP)** gebruikt standaardpaden onder `/Users/richardvanhooijdonk/Developer/weblog-onderhoud` (werkplek_server.py:1670-1671). Die bestaan niet op de AX42. Daar werkt deze knop dus niet; hij geeft "kon niet". Dat is niet in dit pakket opgelost.
-- **De SEO-inbox** staat op de AX42 in `/srv/studio/data/werkplek/seo-inbox`. Wie die daar leest (blog-seo-geo), is nog niet geregeld.
+- **De SEO-inbox** staat op de AX42 in `/srv/studio/data/werkplek/seo-inbox`. Wie die daar leest (blog-seo-geo), is nog niet geregeld. Bij het terugzetten gaan de berichten wel mee naar de Mac-inbox (stap 10).

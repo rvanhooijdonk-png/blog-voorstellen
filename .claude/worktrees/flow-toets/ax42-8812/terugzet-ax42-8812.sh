@@ -3,14 +3,16 @@
 # Plakregel voor VERHUIS, als root op de AX42:
 #   ./terugzet-ax42-8812.sh            droog (standaard): alleen controleren en tonen
 #   ./terugzet-ax42-8812.sh --echt     uitvoeren; stopt bij de eerste rode stap
-# Wist niets: code (/srv/studio/code/werkplek-498ed08d), AX42-laag en data (/srv/studio/data/werkplek/boven) blijven staan; de units gaan
+# Wist niets: code (/srv/studio/code/werkplek-498ed08d), AX42-laag, data (/srv/studio/data/werkplek/boven) en de SEO-inbox
+# (/srv/studio/data/werkplek/seo-inbox) blijven staan; de units gaan
 # opzij naar <pakket>/opzij-<tijd>/. Kopieert niets naar een andere machine: de terugweg van data loopt via de route van VERHUIS.
 # Stappen:
 #   1 stop       werkplek-8812 en de overlay-mount: disable --now
 #   2 uit        is-active niet active, MainPID 0, 8812 vrij, geen proces met werkplek_ax42_start.py of de overlayserver, overlay niet gemount
 #   3 opzij      beide units naar <pakket>/opzij-<tijd>/, daemon-reload
-#   4 data       indeling.py controleer (vorm: geen code in data) + DATA-TERUG.sha256 in /srv/studio/tmp/overdracht
-# Daarna op de Mac: indeling.py terug (LEES-MIJ stap 10). Exit 0 = GROEN, 1 = ROOD, 2 = verkeerd gebruik.
+#   4 data       indeling.py controleer (vorm: geen code in data) + DATA-TERUG.sha256 en (fix1) SEO-TERUG.sha256 van de SEO-inbox
+#                in /srv/studio/tmp/overdracht; beide lijsten met slotregel (aantal + inhoud-sha)
+# Daarna op de Mac: indeling.py terug met --seo-data/--seo-lijst (LEES-MIJ stap 10). Exit 0 = GROEN, 1 = ROOD, 2 = verkeerd gebruik.
 set -u
 HIER=$(cd "$(dirname "$0")" && pwd)
 STAND=498ed08d
@@ -19,6 +21,7 @@ MOUNTUNIT=srv-studio-code-werkplek.mount
 OVERLAY=/srv/studio/code/werkplek
 CODELAAG=/srv/studio/code/werkplek-$STAND
 BOVEN=/srv/studio/data/werkplek/boven
+SEO=/srv/studio/data/werkplek/seo-inbox
 OVERDRACHT=/srv/studio/tmp/overdracht
 POORT=8812
 MODUS=droog
@@ -75,11 +78,14 @@ if [ "$MODUS" = echt ]; then
     --manifest "$HIER/bron-$STAND/MANIFEST.sha256" --data-bestaand | sed 's/^/   | /'
   [ "${PIPESTATUS[0]}" = 0 ] || rood "indeling.py controleer is rood"
   python3 -I "$HIER/indeling.py" lijst --map "$BOVEN" --uit "$OVERDRACHT/DATA-TERUG.sha256" || rood "DATA-TERUG.sha256 niet gemaakt"
-  echo "   GROEN data zonder code; $OVERDRACHT/DATA-TERUG.sha256 klaar"
-  echo "TERUGZET GROEN: werkplek uit; VERHUIS brengt $BOVEN/ en $OVERDRACHT/DATA-TERUG.sha256 naar de Mac (eigen route)"
+  [ -d "$SEO" ] || rood "SEO-inbox $SEO ontbreekt"
+  python3 -I "$HIER/indeling.py" lijst --map "$SEO" --uit "$OVERDRACHT/SEO-TERUG.sha256" || rood "SEO-TERUG.sha256 niet gemaakt"
+  echo "   GROEN data zonder code; $OVERDRACHT/DATA-TERUG.sha256 en $OVERDRACHT/SEO-TERUG.sha256 klaar"
+  echo "TERUGZET GROEN: werkplek uit; VERHUIS brengt $BOVEN/, $SEO/, DATA-TERUG.sha256 en SEO-TERUG.sha256 naar de Mac (eigen route)"
 else
   echo "   DROOG> python3 -I indeling.py controleer --code $CODELAAG --data $BOVEN --lijsten $HIER/lijsten --manifest bron-$STAND/MANIFEST.sha256 --data-bestaand"
   echo "   DROOG> python3 -I indeling.py lijst --map $BOVEN --uit $OVERDRACHT/DATA-TERUG.sha256"
+  echo "   DROOG> python3 -I indeling.py lijst --map $SEO --uit $OVERDRACHT/SEO-TERUG.sha256"
   echo "DROOG KLAAR: niets gewijzigd"
 fi
 exit 0
