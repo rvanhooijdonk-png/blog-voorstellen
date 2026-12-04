@@ -1,6 +1,6 @@
 {
  "schema": "groeibord-publiek/1",
- "gebouwd": "02-12-2026 08:06",
+ "gebouwd": "03-12-2026 08:09",
  "overzicht": {
   "keten": [
    {
@@ -31,7 +31,7 @@
     "plan_klaar": 1,
     "plan_totaal": 5,
     "kern_label": "klikken uit Google, blog, 7 dagen",
-    "kern_waarde": "590",
+    "kern_waarde": "662",
     "kosten_status": "geen extra externe kosten"
    },
    {
@@ -89,17 +89,16 @@
   },
   "delen": {
    "Blog EN": {
-    "klikken_7d": 550,
-    "vertoningen_7d": 65581,
-    "trend_pct": 56,
+    "klikken_7d": 618,
+    "vertoningen_7d": 68906,
+    "trend_pct": 66,
     "reeks_90d": [
-     19.0,
-     18.5,
-     19.33,
-     18.25,
-     17.8,
-     19.67,
-     20.43,
+     18.0,
+     19.5,
+     18.0,
+     17.5,
+     19.8,
+     20.67,
      20.0,
      20.43,
      20.57,
@@ -182,20 +181,20 @@
      55.29,
      60.14,
      70.71,
-     78.57
+     81.14,
+     88.29
     ],
     "context": false
    },
    "Blog NL": {
-    "klikken_7d": 40,
-    "vertoningen_7d": 3602,
-    "trend_pct": 14,
+    "klikken_7d": 44,
+    "vertoningen_7d": 3645,
+    "trend_pct": 24,
     "reeks_90d": [
      1.0,
-     1.0,
-     0.67,
      0.5,
-     0.8,
+     0.33,
+     0.75,
      1.0,
      1.0,
      0.86,
@@ -280,22 +279,22 @@
      5.57,
      5.43,
      5.29,
-     5.71
+     6.0,
+     6.29
     ],
     "context": false
    },
    "Hoofdsite": {
-    "klikken_7d": 86,
-    "vertoningen_7d": 4432,
-    "trend_pct": -34,
+    "klikken_7d": 89,
+    "vertoningen_7d": 4486,
+    "trend_pct": -30,
     "reeks_90d": [
-     36.0,
-     22.5,
-     15.0,
-     12.0,
-     14.4,
-     15.5,
-     15.0,
+     9.0,
+     4.5,
+     4.0,
+     9.0,
+     11.4,
+     11.5,
      10.57,
      9.71,
      10.0,
@@ -378,7 +377,8 @@
      12.57,
      11.71,
      12.86,
-     12.29
+     12.29,
+     12.71
     ],
     "context": true
    }
@@ -386,53 +386,53 @@
   "top": [
    {
     "pad": "/en/the-future-of-public-speaking-trends-and-technologies-for-presenters/",
-    "klikken": 112,
-    "vertoningen": 444
+    "klikken": 150,
+    "vertoningen": 480
    },
    {
     "pad": "/en/the-male-sex-robots-are-coming-would-you-make-room-in-your-bed-for-a-bot-with-a-bionic-penis/",
-    "klikken": 43,
-    "vertoningen": 720
+    "klikken": 44,
+    "vertoningen": 734
    },
    {
     "pad": "/en/human-microchipping-the-benefits-and-downsides/",
-    "klikken": 24,
-    "vertoningen": 2137
+    "klikken": 28,
+    "vertoningen": 2208
    },
    {
     "pad": "/en/a-robot-in-every-home-the-coming-domestic-robotics-revolution/",
-    "klikken": 22,
-    "vertoningen": 1926
+    "klikken": 23,
+    "vertoningen": 1991
+   },
+   {
+    "pad": "/en/6-innovations-that-will-help-predict-earthquakes-and-improve-rescue-operations/",
+    "klikken": 21,
+    "vertoningen": 912
    },
    {
     "pad": "/en/top-10-exoskeletons-that-bring-the-world-closer-to-superhuman-powers/",
-    "klikken": 20,
-    "vertoningen": 1955
+    "klikken": 21,
+    "vertoningen": 2081
    },
    {
     "pad": "/en/sexbots-love-them-or-hate-them-they-are-coming/",
     "klikken": 18,
-    "vertoningen": 315
-   },
-   {
-    "pad": "/en/6-innovations-that-will-help-predict-earthquakes-and-improve-rescue-operations/",
-    "klikken": 17,
-    "vertoningen": 776
+    "vertoningen": 330
    },
    {
     "pad": "/en/six-futuristic-wind-energy-innovations-that-will-blow-you-away/",
     "klikken": 17,
-    "vertoningen": 816
+    "vertoningen": 823
    },
    {
     "pad": "/en/top-10-phenomenal-smart-cities-of-the-future/",
-    "klikken": 14,
-    "vertoningen": 1584
+    "klikken": 15,
+    "vertoningen": 1708
    },
    {
     "pad": "/en/six-ai-accidents-you-never-heard-of-but-need-to-know-about/",
-    "klikken": 12,
-    "vertoningen": 301
+    "klikken": 13,
+    "vertoningen": 325
    }
   ],
   "kosten_status": "geen extra externe kosten (bestaande abonnementen niet meegeteld)"
@@ -511,7 +511,7 @@
    "naam": "Search Console prestaties",
    "eigenaar": "SEO/GEO",
    "ritme": "dagelijks, laatste 2 dagen voorlopig",
-   "datum": "2026-12-01",
+   "datum": "2026-12-02",
    "status": "ok"
   },
   {
@@ -539,14 +539,14 @@
    "naam": "GA4 blog (klik naar lezing nog niet gemeten)",
    "eigenaar": "SEO/GEO",
    "ritme": "dagelijks",
-   "datum": "2026-12-01",
+   "datum": "2026-12-02",
    "status": "ok"
   },
   {
    "naam": "SEA-export (sea-publiek.json)",
    "eigenaar": "SEA",
    "ritme": "wekelijks, maandag",
-   "datum": "2026-12-02",
+   "datum": "2026-12-03",
    "status": "ontbreekt"
   }
  ]
