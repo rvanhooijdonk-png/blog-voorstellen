@@ -1,6 +1,6 @@
 {
  "schema": "groeibord-publiek/1",
- "gebouwd": "04-12-2026 07:53",
+ "gebouwd": "05-12-2026 07:52",
  "overzicht": {
   "keten": [
    {
@@ -31,7 +31,7 @@
     "plan_klaar": 1,
     "plan_totaal": 5,
     "kern_label": "klikken uit Google, blog, 7 dagen",
-    "kern_waarde": "671",
+    "kern_waarde": "763",
     "kosten_status": "geen extra externe kosten"
    },
    {
@@ -49,8 +49,8 @@
     "plan_klaar": 2,
     "plan_totaal": 13,
     "kern_label": "campagnes (details op het SEA-bord)",
-    "kern_waarde": "2 actief",
-    "kosten_status": "binnen"
+    "kern_waarde": "cijfers op het interne SEA-bord",
+    "kosten_status": "cijfers op het interne SEA-bord"
    }
   ]
  },
@@ -89,17 +89,16 @@
   },
   "delen": {
    "Blog EN": {
-    "klikken_7d": 634,
-    "vertoningen_7d": 69482,
-    "trend_pct": 66,
+    "klikken_7d": 722,
+    "vertoningen_7d": 73410,
+    "trend_pct": 78,
     "reeks_90d": [
-     21.0,
-     18.0,
-     17.33,
-     20.25,
-     21.2,
+     15.0,
+     15.5,
+     20.0,
+     21.25,
+     20.2,
      20.33,
-     20.43,
      20.57,
      20.71,
      23.57,
@@ -181,23 +180,23 @@
      60.14,
      70.71,
      81.14,
-     92.29,
-     90.57
+     92.57,
+     94.57,
+     103.14
     ],
     "context": false
    },
    "Blog NL": {
-    "klikken_7d": 37,
-    "vertoningen_7d": 3550,
-    "trend_pct": 7,
+    "klikken_7d": 41,
+    "vertoningen_7d": 3887,
+    "trend_pct": 15,
     "reeks_90d": [
      0.0,
-     0.0,
-     0.67,
      1.0,
+     1.33,
+     1.25,
      1.0,
      0.83,
-     0.71,
      0.71,
      0.86,
      0.57,
@@ -280,22 +279,22 @@
      5.29,
      6.0,
      6.29,
-     5.29
+     5.43,
+     5.86
     ],
     "context": false
    },
    "Hoofdsite": {
-    "klikken_7d": 86,
-    "vertoningen_7d": 4603,
-    "trend_pct": -24,
+    "klikken_7d": 80,
+    "vertoningen_7d": 4800,
+    "trend_pct": -27,
     "reeks_90d": [
-     0.0,
-     1.5,
-     9.0,
-     12.0,
-     12.0,
-     10.83,
-     9.71,
+     3.0,
+     13.5,
+     16.0,
+     15.0,
+     13.0,
+     11.33,
      10.0,
      10.14,
      8.57,
@@ -378,7 +377,8 @@
      12.86,
      12.29,
      13.0,
-     12.29
+     12.57,
+     11.43
     ],
     "context": true
    }
@@ -386,53 +386,53 @@
   "top": [
    {
     "pad": "/en/the-future-of-public-speaking-trends-and-technologies-for-presenters/",
-    "klikken": 178,
-    "vertoningen": 518
+    "klikken": 233,
+    "vertoningen": 577
    },
    {
     "pad": "/en/the-male-sex-robots-are-coming-would-you-make-room-in-your-bed-for-a-bot-with-a-bionic-penis/",
-    "klikken": 41,
-    "vertoningen": 741
+    "klikken": 45,
+    "vertoningen": 794
    },
    {
     "pad": "/en/human-microchipping-the-benefits-and-downsides/",
-    "klikken": 27,
-    "vertoningen": 2054
-   },
-   {
-    "pad": "/en/6-innovations-that-will-help-predict-earthquakes-and-improve-rescue-operations/",
-    "klikken": 20,
-    "vertoningen": 982
+    "klikken": 28,
+    "vertoningen": 2034
    },
    {
     "pad": "/en/a-robot-in-every-home-the-coming-domestic-robotics-revolution/",
-    "klikken": 20,
-    "vertoningen": 2026
+    "klikken": 25,
+    "vertoningen": 2124
+   },
+   {
+    "pad": "/en/6-innovations-that-will-help-predict-earthquakes-and-improve-rescue-operations/",
+    "klikken": 22,
+    "vertoningen": 1065
    },
    {
     "pad": "/en/six-futuristic-wind-energy-innovations-that-will-blow-you-away/",
-    "klikken": 18,
-    "vertoningen": 789
+    "klikken": 17,
+    "vertoningen": 840
    },
    {
     "pad": "/en/top-10-exoskeletons-that-bring-the-world-closer-to-superhuman-powers/",
     "klikken": 17,
-    "vertoningen": 2086
-   },
-   {
-    "pad": "/en/sexbots-love-them-or-hate-them-they-are-coming/",
-    "klikken": 14,
-    "vertoningen": 332
+    "vertoningen": 2149
    },
    {
     "pad": "/en/top-10-phenomenal-smart-cities-of-the-future/",
-    "klikken": 14,
-    "vertoningen": 1809
+    "klikken": 15,
+    "vertoningen": 1892
    },
    {
     "pad": "/en/six-ai-accidents-you-never-heard-of-but-need-to-know-about/",
-    "klikken": 13,
-    "vertoningen": 376
+    "klikken": 12,
+    "vertoningen": 405
+   },
+   {
+    "pad": "/en/the-dark-side-of-ai-10-threats-we-cant-afford-to-ignore/",
+    "klikken": 12,
+    "vertoningen": 1406
    }
   ],
   "kosten_status": "geen extra externe kosten (bestaande abonnementen niet meegeteld)"
@@ -503,15 +503,15 @@
    "lopend": 6,
    "wacht": 5
   },
-  "resultaat_status": "2 campagnes actief sinds 30-11",
-  "kosten_status": "binnen"
+  "resultaat_status": "cijfers op het interne SEA-bord",
+  "kosten_status": "cijfers op het interne SEA-bord"
  },
  "bronnen": [
   {
    "naam": "Search Console prestaties",
    "eigenaar": "SEO/GEO",
    "ritme": "dagelijks, laatste 2 dagen voorlopig",
-   "datum": "2026-12-03",
+   "datum": "2026-12-04",
    "status": "ok"
   },
   {
@@ -539,14 +539,14 @@
    "naam": "GA4 blog (klik naar lezing nog niet gemeten)",
    "eigenaar": "SEO/GEO",
    "ritme": "dagelijks",
-   "datum": "2026-12-03",
+   "datum": "2026-12-04",
    "status": "ok"
   },
   {
    "naam": "SEA-export (sea-publiek.json)",
    "eigenaar": "SEA",
    "ritme": "wekelijks, maandag",
-   "datum": "2026-12-04",
+   "datum": "2026-12-05",
    "status": "ontbreekt"
   }
  ]
