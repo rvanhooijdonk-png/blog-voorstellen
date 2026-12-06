@@ -1,0 +1,34 @@
+{
+ "pagina": "poort",
+ "bestanden": {
+  ".githooks/pre-push": "f756f408bbab530355e0b46e14ad7474ab2466cea11f273dde35f484e3ad1d3c",
+  ".github/workflows/pages.yml": "a4fb7ad8786a93a23b638f9cf9d127c6e1123f5a72db81fce69adab9732dbd08",
+  "PUBLICATIEPOORT.md": "1cff74c9a3c48104d2c7aeabc518b278e8ee44412422842de2a021f5b64c14e9",
+  "bin/.gitignore": "32dae3052f331ee34d628ef535709b301259a45df7c7522c4d35dcf49873f00b",
+  "bin/BESTAAND.json": "80c69d42facf3770d8ec7b4348c54b242eba9e8cb06cc56f2ca9fe31c5e63b01",
+  "bin/publicatiepoort.py": "75b017e298405780d3520593eab524a551ec1e6f779f2a7726660d38a65ffb4b",
+  "bin/test_publicatiepoort.py": "fd5d68f851ed6af5f4a4279c12bb1b245b9ffdf4724ccb0e8fa4684dc0b28789",
+  "bin/werkplek-artikelen.mjs": "c2137022c2ff465626ace3e6b7af7141207919fbba003f0209fc3b909be29fd5"
+ },
+ "go": {
+  "codex": {
+   "verdict": "GO",
+   "bron": "stack-control-inname INBOX/CLAUDE/publicatiepoort/codex2-fix-laagB.md (diff fix-laagB.diff sha256 b38855d7cd95bc78)"
+  },
+  "gemini": {
+   "verdict": "GO",
+   "bron": "stack-control-inname INBOX/CLAUDE/publicatiepoort/gemini-fix-laagB.md (gemini-pro-latest via API, zelfde diff)"
+  },
+  "claude": {
+   "verdict": "GO",
+   "bron": "stack-control-inname INBOX/CLAUDE/publicatiepoort/claude-fix-laagB.md (zelfde diff)"
+  }
+ },
+ "preview": "diff fix-laagB.diff en de rapporten in TRECHTER/TOEZICHT 06-12; geen publieke inhoud gewijzigd",
+ "richard_ja": {
+  "ow": "OW-136746",
+  "datum": "2026-12-06",
+  "tekst": "3a — automatische poort die GO van drie modellen plus Richards ja eist, inclusief activeren (bevestigd door TOEZICHT 06-12)"
+ },
+ "restrisico": "geen environment protection (Richard OW-136950, vraag 1B): wie pages.yml op main aanpast, kan de poortstap schrappen; bescherming = 2FA van het GitHub-account"
+}

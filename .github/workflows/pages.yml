@@ -1,0 +1,74 @@
+name: Pages (met publicatiepoort)
+# PUBLICATIEREGEL OB-2328/2329 (Richard 06-12 OW-136746, 3A): de site wordt alleen gedeployed als elk publiek bestand in de commit
+# óf gedekt is door de GO.json van zijn pagina (GO van codex, gemini en claude, preview, Richards ja, sha256 per bestand), óf
+# ongewijzigd in bin/BESTAAND.json staat (inhoud van vóór de poort). Een wijziging aan de poort zelf (bin/, .github/, .githooks/,
+# PUBLICATIEPOORT.md) vraagt POORT-GO.json.
+# De checker komt altijd uit de laatst gedeployde commit (een commit kan zijn eigen controle niet versoepelen). Alleen de publieke inhoud gaat online (--bouw). Pages-bron = "GitHub Actions".
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  poort:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Basis = laatst geslaagde run van deze workflow op main
+        id: basis
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEZE_RUN: ${{ github.run_id }}
+        run: |
+          # De basis is de head-commit van de nieuwste GESLAAGDE run van deze workflow (pages.yml) op main, uit deze repository. Hij
+          # bepaalt alleen welke checker draait: de checker toetst de VOLLEDIGE commit (GO.json of bin/BESTAAND.json), dus een basis
+          # die terugvalt doordat iemand met schrijfrechten runs verwijdert (codex2/claude 06-12) laat geen ongekeurde inhoud door; hooguit
+          # draait een oudere, eerder goedgekeurde checker. Deploymentrecords zijn niet bruikbaar (creator = de pusher, gemeten 06-12).
+          # Geen bootstrap.
+          basis="$(gh api --paginate "repos/$REPO/actions/workflows/pages.yml/runs?branch=main&status=success&per_page=100" \
+                   -q ".workflow_runs[] | select(.id != $DEZE_RUN) | select(.path == \".github/workflows/pages.yml\") | select(.head_branch == \"main\") | select(.head_repository.full_name == \"$REPO\") | select(.event == \"push\" or .event == \"workflow_dispatch\") | .head_sha" | head -1)"
+          if [ -z "$basis" ] || ! git cat-file -e "$basis^{commit}" 2>/dev/null; then
+            echo "::error::geen geslaagde eerdere run van deze workflow gevonden die in deze historie zit; geen deploy"; exit 1
+          fi
+          if ! git merge-base --is-ancestor "$basis" HEAD; then
+            echo "::error::de basis $basis is geen voorouder van HEAD; geen deploy"; exit 1
+          fi
+          if ! git cat-file -e "$basis:bin/publicatiepoort.py" 2>/dev/null; then
+            echo "::error::de basis $basis heeft geen checker; geen deploy"; exit 1
+          fi
+          echo "sha=$basis" >> "$GITHUB_OUTPUT"
+          echo "basis: $basis"
+      - name: Publicatiepoort (checker uit de basis)
+        env:
+          BASIS: ${{ steps.basis.outputs.sha }}
+        run: |
+          git show "$BASIS:bin/publicatiepoort.py" > "$RUNNER_TEMP/poort.py"
+          python3 "$RUNNER_TEMP/poort.py" "$BASIS" HEAD
+          python3 "$RUNNER_TEMP/poort.py" --bouw HEAD "$RUNNER_TEMP/site"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/site
+  deploy:
+    needs: poort
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

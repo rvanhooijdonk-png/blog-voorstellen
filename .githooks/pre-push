@@ -1,0 +1,4 @@
+#!/bin/sh
+# Publicatiepoort (OB-2328/2329): weigert een push van een nieuwe of gewijzigde pagina zonder GO.json met drie keer GO,
+# preview en Richards ja. Aanzetten: git config core.hooksPath .githooks  (de CI-poort in .github/workflows/pages.yml geldt altijd).
+exec python3 "$(git rev-parse --show-toplevel)/bin/publicatiepoort.py" --pre-push
