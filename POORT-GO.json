@@ -1,0 +1,32 @@
+{
+ "pagina": "poort",
+ "bestanden": {
+  ".githooks/pre-push": "f756f408bbab530355e0b46e14ad7474ab2466cea11f273dde35f484e3ad1d3c",
+  ".github/workflows/pages.yml": "d739a4fae7521fc023933707eb9dab8ce131c3061e226ba943d74eae2910e86a",
+  "PUBLICATIEPOORT.md": "c1b265632e238215695b44c24009c0eec0adb293b96590ee702b4fde96209af3",
+  "bin/.gitignore": "32dae3052f331ee34d628ef535709b301259a45df7c7522c4d35dcf49873f00b",
+  "bin/publicatiepoort.py": "047279c7ed4e50cfa3d44d7d1a6f71655178e8fd97e4b64c52a2894385113b4e",
+  "bin/test_publicatiepoort.py": "d56b931fff35c4d97c002ad106fad2837ff5cdde7f8b4f4c240a55352636c583",
+  "bin/werkplek-artikelen.mjs": "c2137022c2ff465626ace3e6b7af7141207919fbba003f0209fc3b909be29fd5"
+ },
+ "go": {
+  "codex": {
+   "verdict": "GO",
+   "bron": "codex2 r6 (r1-r4 NO_GO, r5 GO) op 51263b7; stack-control INBOX/CLAUDE/publicatiepoort/codex2-r6.md"
+  },
+  "gemini": {
+   "verdict": "GO",
+   "bron": "gemini-pro-latest via state/DIRECTOR/gemini-api.py (TOEZICHT 06-12 08:47) op PR #4 head 51263b7; ~/toezicht-gereedschap/logs/blogvoorstellen-poort/verdict-gemini-51263b7.md (kopie stack-control INBOX/CLAUDE/publicatiepoort/gemini-51263b7.md)"
+  },
+  "claude": {
+   "verdict": "GO",
+   "bron": "claude-reviewer r4 (r1-r3 NO_GO) op 51263b7; stack-control INBOX/CLAUDE/publicatiepoort/claude-r4.md"
+  }
+ },
+ "preview": "blog-voorstellen PR #4 (diff stack-control INBOX/CLAUDE/publicatiepoort/PR4-51263b7.diff) en samenvatting aan Richard in het TRECHTER-venster 06-12",
+ "richard_ja": {
+  "ow": "OW-136746",
+  "datum": "2026-12-06",
+  "tekst": "3a — automatische poort die GO van drie modellen plus Richards ja eist, inclusief activeren (bevestigd door TOEZICHT 06-12)"
+ }
+}
