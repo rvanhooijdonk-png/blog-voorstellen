@@ -1,9 +1,9 @@
 name: Pages (met publicatiepoort)
-# PUBLICATIEREGEL OB-2328/2329 (Richard 06-12 OW-136746, 3A): de site wordt alleen gedeployed als elke pagina die sinds de laatst
-# GESLAAGDE deployment is toegevoegd of gewijzigd een GO.json heeft (GO van codex, gemini en claude, preview, Richards ja, sha256
-# per bestand). Een wijziging aan de poort zelf (bin/, .github/, .githooks/, PUBLICATIEPOORT.md) vraagt POORT-GO.json.
-# De checker komt uit de laatst gedeployde commit (een commit kan zijn eigen controle niet versoepelen); alleen als die nog geen
-# poort heeft (de eerste keer) uit de commit zelf. Alleen de publieke inhoud gaat online (--bouw). Pages-bron = "GitHub Actions".
+# PUBLICATIEREGEL OB-2328/2329 (Richard 06-12 OW-136746, 3A): de site wordt alleen gedeployed als elk publiek bestand in de commit
+# óf gedekt is door de GO.json van zijn pagina (GO van codex, gemini en claude, preview, Richards ja, sha256 per bestand), óf
+# ongewijzigd in bin/BESTAAND.json staat (inhoud van vóór de poort). Een wijziging aan de poort zelf (bin/, .github/, .githooks/,
+# PUBLICATIEPOORT.md) vraagt POORT-GO.json.
+# De checker komt altijd uit de laatst gedeployde commit (een commit kan zijn eigen controle niet versoepelen). Alleen de publieke inhoud gaat online (--bouw). Pages-bron = "GitHub Actions".
 on:
   push:
     branches: [main]
@@ -18,52 +18,42 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      deployments: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Basis = laatst geslaagde Pages-deployment
+      - name: Basis = laatst geslaagde run van deze workflow op main
         id: basis
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          BOOTSTRAP_ID: "8322420233"  # het laatste legacy-deploymentrecord vóór de poort (sha ed19b575); record-id, niet sha
+          DEZE_RUN: ${{ github.run_id }}
         run: |
-          # claude-review r1-r3 / codex r4: deploymentrecords zijn te vervalsen. (1) De nieuwste geslaagde deployment van deze
-          # workflow (maker github-actions[bot]) is de basis. (2) Bestaat die nog niet, dan alleen het vastgezette bootstraprecord
-          # (op id; een vervalst record krijgt altijd een nieuw id). De basis moet een voorouder van HEAD zijn.
-          basis=""; bootstrap=0; bot_gezien=0
-          for d in $(gh api --paginate "repos/$REPO/deployments?environment=github-pages&per_page=100" -q '.[].id'); do
-            [ "$(gh api "repos/$REPO/deployments/$d" -q .creator.login)" = "github-actions[bot]" ] || continue
-            bot_gezien=1  # ooit een deploy van deze workflow: de bootstrap is voorgoed dicht (ook als iemand statussen op failure zet)
-            [ "$(gh api "repos/$REPO/deployments/$d/statuses" -q '.[0].state')" = "success" ] || continue
-            basis="$(gh api "repos/$REPO/deployments/$d" -q .sha)"; break
-          done
-          if [ -z "$basis" ] && [ "$bot_gezien" = "0" ] && [ "$(gh api "repos/$REPO/deployments/$BOOTSTRAP_ID/statuses" -q '.[0].state')" = "success" ]; then
-            basis="$(gh api "repos/$REPO/deployments/$BOOTSTRAP_ID" -q .sha)"; bootstrap=1
-          fi
+          # De basis is de head-commit van de nieuwste GESLAAGDE run van deze workflow (pages.yml) op main, uit deze repository. Hij
+          # bepaalt alleen welke checker draait: de checker toetst de VOLLEDIGE commit (GO.json of bin/BESTAAND.json), dus een basis
+          # die terugvalt doordat iemand met schrijfrechten runs verwijdert (codex2/claude 06-12) laat geen ongekeurde inhoud door; hooguit
+          # draait een oudere, eerder goedgekeurde checker. Deploymentrecords zijn niet bruikbaar (creator = de pusher, gemeten 06-12).
+          # Geen bootstrap.
+          basis="$(gh api --paginate "repos/$REPO/actions/workflows/pages.yml/runs?branch=main&status=success&per_page=100" \
+                   -q ".workflow_runs[] | select(.id != $DEZE_RUN) | select(.path == \".github/workflows/pages.yml\") | select(.head_branch == \"main\") | select(.head_repository.full_name == \"$REPO\") | select(.event == \"push\" or .event == \"workflow_dispatch\") | .head_sha" | head -1)"
           if [ -z "$basis" ] || ! git cat-file -e "$basis^{commit}" 2>/dev/null; then
-            echo "::error::geen geldige geslaagde Pages-deployment gevonden die in deze historie zit; geen deploy"; exit 1
+            echo "::error::geen geslaagde eerdere run van deze workflow gevonden die in deze historie zit; geen deploy"; exit 1
           fi
           if ! git merge-base --is-ancestor "$basis" HEAD; then
             echo "::error::de basis $basis is geen voorouder van HEAD; geen deploy"; exit 1
           fi
-          echo "sha=$basis" >> "$GITHUB_OUTPUT"; echo "bootstrap=$bootstrap" >> "$GITHUB_OUTPUT"
-          echo "basis: $basis (bootstrap=$bootstrap)"
+          if ! git cat-file -e "$basis:bin/publicatiepoort.py" 2>/dev/null; then
+            echo "::error::de basis $basis heeft geen checker; geen deploy"; exit 1
+          fi
+          echo "sha=$basis" >> "$GITHUB_OUTPUT"
+          echo "basis: $basis"
       - name: Publicatiepoort (checker uit de basis)
         env:
           BASIS: ${{ steps.basis.outputs.sha }}
-          BOOTSTRAP: ${{ steps.basis.outputs.bootstrap }}
         run: |
-          if git cat-file -e "$BASIS:bin/publicatiepoort.py" 2>/dev/null; then
-            git show "$BASIS:bin/publicatiepoort.py" > "$RUNNER_TEMP/poort.py"
-          elif [ "$BOOTSTRAP" = "1" ]; then
-            echo "eerste keer (bootstrapbasis zonder poort): checker uit deze commit"; cp bin/publicatiepoort.py "$RUNNER_TEMP/poort.py"
-          else
-            echo "::error::de basis heeft geen checker en is geen bootstrap; geen terugval op deze commit"; exit 1
-          fi
+          git show "$BASIS:bin/publicatiepoort.py" > "$RUNNER_TEMP/poort.py"
           python3 "$RUNNER_TEMP/poort.py" "$BASIS" HEAD
           python3 "$RUNNER_TEMP/poort.py" --bouw HEAD "$RUNNER_TEMP/site"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

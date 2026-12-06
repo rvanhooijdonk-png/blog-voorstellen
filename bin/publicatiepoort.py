@@ -2,10 +2,11 @@
 """Publicatiepoort voor blog-voorstellen (PUBLICATIEREGEL OB-2328/2329; Richard 06-12 OW-136746 vraag 3A).
 
 Niets wordt gepubliceerd zonder (1) GO van drie taalmodellen van verschillende aanbieders (Codex, Gemini, Claude), (2) een preview
-voor Richard en (3) Richards expliciete ja per uiting. De poort vergelijkt de te publiceren commit met de laatst gedeployde
-commit. Elke pagina die sindsdien is toegevoegd of
-gewijzigd, moet een GO.json hebben die exact die inhoud dekt. In CI is de basis de commit van de laatst GESLAAGDE Pages-deployment
-(GitHub-deploymentrecords, environment github-pages): een geweigerde push schuift de basis niet op.
+voor Richard en (3) Richards expliciete ja per uiting. De poort toetst de VOLLEDIGE te publiceren commit: elk publiek bestand
+staat óf in een pagina met een GO.json die exact die inhoud dekt, óf met exact dezelfde sha256 in bin/BESTAAND.json (de inhoud
+van vóór de poort, main 0130b16ac). De basis (in CI: de head-commit van de laatst geslaagde run van pages.yml op main) bepaalt
+alleen welke checker draait; een basis die terugvalt (runs of statussen verwijderd) laat dus geen ongekeurde inhoud door
+(codex2/claude 06-12).
 
 - Pagina = een map op het hoogste niveau (bijv. `inname-op-een-rij/`); losse bestanden in de hoofdmap vormen samen pagina `.`
   (GO.json in de hoofdmap).
@@ -13,6 +14,8 @@ gewijzigd, moet een GO.json hebben die exact die inhoud dekt. In CI is de basis 
   in hetzelfde formaat met "pagina": "poort". De poortbestanden worden nooit gepubliceerd (zie --bouw).
 - Symlinks zijn overal in de te publiceren inhoud verboden (de hash zou de padtekst dekken, niet wat er online komt).
 - Een pagina verwijderen mag altijd; (een deel van) de poort verwijderen vraagt een POORT-GO.
+- bin/BESTAAND.json is een poortbestand: aanvullen of wijzigen vraagt een POORT-GO. Inhoud uit die lijst die identiek terugkomt,
+  mag weer online (die stond er al vóór de regel).
 
 GO.json / POORT-GO.json:
   {"pagina": "<map>" | "." | "poort",
@@ -50,19 +53,6 @@ def boom(kop, cwd=None):
         modus, soort, _ = meta.split()
         rijen.append((modus, soort, p))
     return rijen
-
-
-def gewijzigd(basis, kop, cwd=None):
-    """Paden die in kop zijn toegevoegd of gewijzigd t.o.v. basis. Verwijderen telt niet, BEHALVE in de poort: ook het weghalen van
-    (een deel van) de poort vraagt een POORT-GO (codex2 r2 P1: checker weghalen heropende anders de terugval)."""
-    uit = subprocess.run(['git', 'diff', '--name-status', '-z', '--no-renames', basis, kop], cwd=cwd, capture_output=True,
-                         check=True).stdout.decode('utf-8', 'surrogateescape')
-    delen = [d for d in uit.split('\0') if d]
-    paden = []
-    for status, pad in zip(delen[0::2], delen[1::2]):
-        if status[0] != 'D' or is_poort(pad):
-            paden.append(pad)
-    return paden
 
 
 def is_poort(pad):
@@ -153,16 +143,50 @@ def toets_pagina(kop, pagina, cwd=None):
     return fout
 
 
+def is_publiek(modus, soort, pad):
+    return soort == 'blob' and modus != '120000' and not is_poort(pad) and not is_verborgen(pad) and pad.rsplit('/', 1)[-1] != 'GO.json'
+
+
+def bestaand(kop, cwd=None):
+    """bin/BESTAAND.json uit kop: {pad: sha256} van de pagina's van vóór de poort (zelf een poortbestand, dus onder POORT-GO)."""
+    try:
+        b = json.loads(_blob(kop, 'bin/BESTAAND.json', cwd)).get('bestanden')
+    except (subprocess.CalledProcessError, ValueError, AttributeError):
+        return {}
+    return b if isinstance(b, dict) else {}
+
+
 def toets(basis, kop, cwd=None):
+    """De VOLLEDIGE boom van kop, niet alleen het verschil met de basis (codex2/claude 06-12: een basis die terugvalt, door
+    statussen of runs te verwijderen, mocht geen ongekeurde inhoud meer doorlaten). De basis bepaalt alleen welke checker draait.
+    - De poort: alle poortbestanden exact zoals POORT-GO.json ze dekt (altijd).
+    - Elke pagina met GO.json: volledig gedekt door die GO.
+    - Elke pagina zonder GO.json: elk publiek bestand staat met exact dezelfde sha256 in bin/BESTAAND.json (inhoud van vóór de
+      poort). Identiek terugzetten van zulke inhoud mag; elke wijziging of nieuwe pagina vraagt een GO.json.
+    - Nergens symlinks."""
     if not basis:
-        return {'(basis)': ['geen basis: de laatst geslaagde Pages-deployment is niet te bepalen']}
+        return {'(basis)': ['geen basis: de laatst geslaagde run is niet te bepalen']}
     fouten = {}
-    paginas = sorted({pagina_van(p) for p in gewijzigd(basis, kop, cwd)})
+    if f := toets_pagina(kop, POORT, cwd):
+        fouten[POORT] = f
+    rijen = boom(kop, cwd)
+    oud = bestaand(kop, cwd)
+    # Symlinks tellen mee voor de pagina (melding bij die pagina); is_publiek sluit ze uit voor de bouw.
+    paginas = sorted({pagina_van(p) for m, s, p in rijen if is_publiek('100644', s, p)})
+    met_go = {p for m, s, p in rijen if s == 'blob' and p.rsplit('/', 1)[-1] == 'GO.json' and not is_poort(p)}
     for p in paginas:
-        if f := toets_pagina(kop, p, cwd):
-            fouten[p] = f
-    symlinks = [p for m, s, p in boom(kop, cwd) if m == '120000']
-    if symlinks:  # ook in niet-gewijzigde pagina's: --bouw zou ze volgen
+        if go_pad(p) in met_go:
+            if f := toets_pagina(kop, p, cwd):
+                fouten[p] = f
+            continue
+        for m, s, pad in rijen:
+            if is_publiek('100644', s, pad) and pagina_van(pad) == p:
+                if m == '120000':
+                    fouten.setdefault(p, []).append(f'{pad}: symlink niet toegestaan')
+                elif oud.get(pad) != hashlib.sha256(_blob(kop, pad, cwd)).hexdigest():
+                    fouten.setdefault(p, []).append(f'{pad}: {go_pad(p)} ontbreekt en het bestand staat niet ongewijzigd in bin/BESTAAND.json (van vóór de poort)')
+    symlinks = [p for m, s, p in rijen if m == '120000']
+    if symlinks:
         fouten.setdefault('(symlinks)', []).extend(f'{p}: symlink niet toegestaan' for p in symlinks)
     return fouten
 
@@ -171,8 +195,8 @@ def bouw(kop, uitmap, cwd=None):
     """Alleen publieke inhoud: geen poortbestanden, geen GO-bestanden, geen verborgen bestanden, geen symlinks."""
     n = 0
     for modus, soort, pad in boom(kop, cwd):
-        if soort != 'blob' or modus == '120000' or is_poort(pad) or is_verborgen(pad) or pad.rsplit('/', 1)[-1] == 'GO.json':
-            continue  # claude-review P2: GO-bestanden (OW-nummers, Richards letterlijke ja) niet publiek
+        if not is_publiek(modus, soort, pad):
+            continue  # geen poort, geen verborgen bestanden, geen symlinks, geen GO-bestanden (OW-nummers, Richards letterlijke ja)
         doel = os.path.join(uitmap, pad)
         os.makedirs(os.path.dirname(doel) or uitmap, exist_ok=True)
         with open(doel, 'wb') as f:
