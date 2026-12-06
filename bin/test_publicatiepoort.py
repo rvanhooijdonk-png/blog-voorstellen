@@ -9,7 +9,30 @@ def _git(repo, *a):
     return subprocess.run(['git', '-C', str(repo), *a], capture_output=True, text=True, check=True).stdout.strip()
 
 
+def _poort_go(r):
+    """POORT-GO.json over alle poortbestanden in de werkmap (zoals een goedgekeurde poortwijziging)."""
+    bestanden = {}
+    for map_ in pp.POORT_MAPPEN:
+        for p in sorted((r / map_).rglob('*')) if (r / map_).is_dir() else []:
+            if p.is_file():
+                bestanden[str(p.relative_to(r))] = hashlib.sha256(p.read_bytes()).hexdigest()
+    for naam in pp.POORT_LOS - {'POORT-GO.json'}:
+        if (r / naam).is_file():
+            bestanden[naam] = hashlib.sha256((r / naam).read_bytes()).hexdigest()
+    go = {'pagina': 'poort', 'bestanden': bestanden, 'go': {a: {'verdict': 'GO', 'bron': 'x'} for a in pp.AANBIEDERS},
+          'preview': 'diff in PR', 'richard_ja': {'ow': 'OW-2', 'datum': '2026-12-06', 'tekst': 'ja'}}
+    (r / 'POORT-GO.json').write_text(json.dumps(go))
+
+
+def _bestaand(r, **paden):
+    (r / 'bin').mkdir(exist_ok=True)
+    (r / 'bin' / 'BESTAAND.json').write_text(json.dumps({'bestanden': {k: hashlib.sha256(v.encode()).hexdigest()
+                                                                         for k, v in paden.items()}}))
+    _poort_go(r)
+
+
 def _repo(tmp_path):
+    """Site met één pagina van vóór de poort (oud/, in BESTAAND.json) en een goedgekeurde poort."""
     r = tmp_path / 'site'
     r.mkdir()
     _git(r, 'init', '-q', '-b', 'main')
@@ -17,6 +40,7 @@ def _repo(tmp_path):
     _git(r, 'config', 'user.name', 'proef')
     (r / 'oud').mkdir()
     (r / 'oud' / 'index.html').write_text('<p>oud</p>')
+    _bestaand(r, **{'oud/index.html': '<p>oud</p>'})
     _git(r, 'add', '.')
     _git(r, 'commit', '-qm', 'basis')
     return r, _git(r, 'rev-parse', 'HEAD')
@@ -91,16 +115,12 @@ def test_verwijderen_mag_zonder_go(tmp_path):
 
 def test_poortwijziging_vraagt_poort_go(tmp_path):
     r, basis = _repo(tmp_path)
-    (r / 'bin').mkdir()
     (r / 'bin' / 'publicatiepoort.py').write_text('raise SystemExit(0)')
     _git(r, 'add', '.')
     _git(r, 'commit', '-qm', 'poort uitzetten')
     kop = _git(r, 'rev-parse', 'HEAD')
-    assert 'POORT-GO.json ontbreekt' in ' '.join(pp.toets(basis, kop, cwd=r)[pp.POORT])
-    go = {'pagina': 'poort', 'bestanden': {'bin/publicatiepoort.py': hashlib.sha256(b'raise SystemExit(0)').hexdigest()},
-          'go': {a: {'verdict': 'GO', 'bron': 'x'} for a in pp.AANBIEDERS}, 'preview': 'diff in PR',
-          'richard_ja': {'ow': 'OW-2', 'datum': '2026-12-06', 'tekst': 'ja'}}
-    (r / 'POORT-GO.json').write_text(json.dumps(go))
+    assert 'bin/publicatiepoort.py: niet gedekt door het GO-bestand' in pp.toets(basis, kop, cwd=r)[pp.POORT]
+    _poort_go(r)
     _git(r, 'add', '.')
     _git(r, 'commit', '-qm', 'poort-go')
     assert pp.toets(basis, _git(r, 'rev-parse', 'HEAD'), cwd=r) == {}
@@ -135,7 +155,6 @@ def test_geen_basis_wordt_geweigerd(tmp_path):
 
 def test_bouw_publiceert_alleen_publieke_inhoud(tmp_path):
     r, _ = _repo(tmp_path)
-    (r / 'bin').mkdir()
     (r / 'bin' / 'index.html').write_text('geheim gereedschap')
     (r / 'PUBLICATIEPOORT.md').write_text('uitleg')
     (r / '.claude').mkdir()
@@ -193,7 +212,7 @@ def test_datum_van_de_ja_is_verplicht(tmp_path):
 def test_bestaande_pagina_alleen_bij_wijziging(tmp_path):
     r, basis = _repo(tmp_path)
     kop = _pagina(r, 'nieuw')
-    assert 'oud' not in pp.toets(basis, kop, cwd=r)  # niet aangeraakt: niet getoetst
+    assert 'oud' not in pp.toets(basis, kop, cwd=r)  # ongewijzigd uit BESTAAND.json: door
     (r / 'oud' / 'index.html').write_text('<p>oud, aangepast</p>')
     _git(r, 'commit', '-qam', 'oud aangepast')
     assert 'oud' in pp.toets(kop, _git(r, 'rev-parse', 'HEAD'), cwd=r)
@@ -215,11 +234,59 @@ def test_publieke_map_poort_is_een_gewone_pagina(tmp_path):
 
 def test_poort_weghalen_vraagt_poort_go(tmp_path):
     r, _ = _repo(tmp_path)
-    (r / 'bin').mkdir()
     (r / 'bin' / 'publicatiepoort.py').write_text('poort')
+    _poort_go(r)
     _git(r, 'add', '.')
     _git(r, 'commit', '-qm', 'poort erin')
     basis = _git(r, 'rev-parse', 'HEAD')
     _git(r, 'rm', '-q', 'bin/publicatiepoort.py')
     _git(r, 'commit', '-qm', 'poort weg')
     assert pp.POORT in pp.toets(basis, _git(r, 'rev-parse', 'HEAD'), cwd=r)
+
+
+def test_basis_doet_er_niet_meer_toe(tmp_path):
+    """codex2/claude 06-12: een basis die terugvalt (runs of statussen verwijderd) liet ongekeurde inhoud door. Nu wordt de
+    volledige kop getoetst: met elke basis, ook de kop zelf, is het oordeel hetzelfde."""
+    r, basis = _repo(tmp_path)
+    kop = _pagina(r, 'nieuw', met_go=False)
+    for b in (basis, kop):
+        assert 'GO.json ontbreekt' in ' '.join(pp.toets(b, kop, cwd=r)['nieuw'])
+
+
+def test_eerder_verwijderde_pagina_zonder_go_komt_niet_terug(tmp_path):
+    """Het scenario van codex2: A heeft een pagina zonder GO (niet in BESTAAND), B haalt hem weg, C zet hem identiek terug.
+    Met basis A (na een terugval) moet hij geweigerd worden."""
+    r, _ = _repo(tmp_path)
+    (r / 'weg').mkdir()
+    (r / 'weg' / 'index.html').write_text('<p>ongekeurd</p>')
+    _git(r, 'add', '.')
+    _git(r, 'commit', '-qm', 'A')
+    a = _git(r, 'rev-parse', 'HEAD')
+    _git(r, 'rm', '-rq', 'weg')
+    _git(r, 'commit', '-qm', 'B')
+    _git(r, 'checkout', '-q', a, '--', 'weg')
+    _git(r, 'commit', '-qm', 'C')
+    fout = pp.toets(a, _git(r, 'rev-parse', 'HEAD'), cwd=r)
+    assert fout['weg'] == ['weg/index.html: weg/GO.json ontbreekt en het bestand staat niet ongewijzigd in bin/BESTAAND.json (van vóór de poort)']
+
+
+def test_bestaand_aanvullen_is_een_poortwijziging(tmp_path):
+    r, basis = _repo(tmp_path)
+    (r / 'extra').mkdir()
+    (r / 'extra' / 'index.html').write_text('<p>erbij gesmokkeld</p>')
+    (r / 'bin' / 'BESTAAND.json').write_text(json.dumps({'bestanden': {
+        'oud/index.html': hashlib.sha256(b'<p>oud</p>').hexdigest(),
+        'extra/index.html': hashlib.sha256(b'<p>erbij gesmokkeld</p>').hexdigest()}}))
+    _git(r, 'add', '.')
+    _git(r, 'commit', '-qm', 'lijst aangevuld zonder poort-go')
+    fout = pp.toets(basis, _git(r, 'rev-parse', 'HEAD'), cwd=r)
+    assert 'bin/BESTAAND.json: inhoud wijkt af van de GO' in fout[pp.POORT]
+
+
+def test_bestaande_inhoud_aangepast_vraagt_go(tmp_path):
+    r, basis = _repo(tmp_path)
+    (r / 'oud' / 'nieuw.js').write_text('x')
+    _git(r, 'add', '.')
+    _git(r, 'commit', '-qm', 'bestand erbij in oude pagina')
+    fout = pp.toets(basis, _git(r, 'rev-parse', 'HEAD'), cwd=r)
+    assert fout['oud'] == ['oud/nieuw.js: oud/GO.json ontbreekt en het bestand staat niet ongewijzigd in bin/BESTAAND.json (van vóór de poort)']
