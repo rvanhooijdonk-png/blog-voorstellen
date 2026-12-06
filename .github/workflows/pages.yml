@@ -1,0 +1,72 @@
+name: Pages (met publicatiepoort)
+# PUBLICATIEREGEL OB-2328/2329 (Richard 06-12 OW-136746, 3A): de site wordt alleen gedeployed als elke pagina die sinds de laatst
+# GESLAAGDE deployment is toegevoegd of gewijzigd een GO.json heeft (GO van codex, gemini en claude, preview, Richards ja, sha256
+# per bestand). Een wijziging aan de poort zelf (bin/, .github/, .githooks/, PUBLICATIEPOORT.md) vraagt POORT-GO.json.
+# De checker komt uit de laatst gedeployde commit (een commit kan zijn eigen controle niet versoepelen); alleen als die nog geen
+# poort heeft (de eerste keer) uit de commit zelf. Alleen de publieke inhoud gaat online (--bouw). Pages-bron = "GitHub Actions".
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  poort:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Basis = laatst geslaagde Pages-deployment
+        id: basis
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          basis=""
+          for d in $(gh api --paginate "repos/$REPO/deployments?environment=github-pages&per_page=100" -q '.[].id'); do
+            if [ "$(gh api "repos/$REPO/deployments/$d/statuses" -q '.[0].state')" = "success" ]; then
+              basis="$(gh api "repos/$REPO/deployments/$d" -q .sha)"; break
+            fi
+          done
+          if [ -z "$basis" ] || ! git cat-file -e "$basis^{commit}" 2>/dev/null; then
+            echo "::error::geen geslaagde Pages-deployment gevonden die in deze historie zit; geen deploy"; exit 1
+          fi
+          echo "sha=$basis" >> "$GITHUB_OUTPUT"
+          echo "basis: $basis"
+      - name: Publicatiepoort (checker uit de basis)
+        env:
+          BASIS: ${{ steps.basis.outputs.sha }}
+        run: |
+          if git cat-file -e "$BASIS:bin/publicatiepoort.py" 2>/dev/null; then
+            git show "$BASIS:bin/publicatiepoort.py" > "$RUNNER_TEMP/poort.py"
+          elif git cat-file -e "$BASIS:POORT-GO.json" 2>/dev/null; then
+            echo "::error::de basis had een poort, maar de checker ontbreekt; geen terugval op deze commit"; exit 1
+          else
+            echo "basis is van vóór de poort (eerste keer): checker uit deze commit"; cp bin/publicatiepoort.py "$RUNNER_TEMP/poort.py"
+          fi
+          python3 "$RUNNER_TEMP/poort.py" "$BASIS" HEAD
+          python3 "$RUNNER_TEMP/poort.py" --bouw HEAD "$RUNNER_TEMP/site"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/site
+  deploy:
+    needs: poort
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
