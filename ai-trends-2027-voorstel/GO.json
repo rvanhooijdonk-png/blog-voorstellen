@@ -1,0 +1,26 @@
+{
+ "pagina": "ai-trends-2027-voorstel",
+ "bestanden": {
+  "index.html": "5801e503f1ec63ed7bbfc7a3330bd564ecb0534c8761b08220609d857fd8879e"
+ },
+ "go": {
+  "codex": {
+   "verdict": "GO",
+   "bron": "Astra (codex4) 08-12-2026, ronde 2 op de actuele bestanden: 'PAGINA ai-trends-2027-voorstel: GO'; vastgelegd in het SEO-kanaal, voorstel-keuring-2026-12-08.md"
+  },
+  "gemini": {
+   "verdict": "GO",
+   "bron": "Gemini 08-12-2026: 'PAGINA ai-trends-2027-voorstel: GO'; vastgelegd in het SEO-kanaal, voorstel-keuring-2026-12-08.md"
+  },
+  "claude": {
+   "verdict": "GO",
+   "bron": "Claude-keuring (losse subagent) 08-12-2026: 'PAGINA ai-trends-2027-voorstel: GO'; vastgelegd in het SEO-kanaal, voorstel-keuring-2026-12-08.md"
+  }
+ },
+ "preview": "Lokale versie van deze pagina in de map blog-voorstellen en werkplek 8812 /proef/ebook, 08-12-2026",
+ "richard_ja": {
+  "ow": "OW-142868",
+  "datum": "2026-12-08",
+  "tekst": "maak altijd github voorstel"
+ }
+}
