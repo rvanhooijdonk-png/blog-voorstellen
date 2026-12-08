@@ -12,7 +12,7 @@ Claude), een preview en een ja van Richard per pagina.
 | index.html (hoofdmap) | SEA | handmatig; het advies over de SEO-repo's was eenmalig en is afgehandeld. SEA stemde 08-12 in met het weghalen; moet de pagina terug, dan levert SEA zelf een GO.json |
 | groeibord/ | SEO/GEO (blog-seo-geo) | job groeibord, dagelijks (cloud en Mac) |
 | keuring/ | SEO/GEO (blog-seo-geo) | bin/keuring-stand.py, dagelijks na de nachtrun |
-| legenda-trends-2027/ | PIPELINE of MARKETING | voorstel bij OW-142861 |
+| legenda-trends-2027/ | PIPELINE of TRECHTER (niet bevestigd; MARKETING is het niet en stemt in met het weghalen) | voorstel bij OW-142861 |
 | ochtend/ | SEO/GEO (blog-seo-geo) | job ochtendverslag, dagelijks |
 | status/ | SEO/GEO (blog-seo-geo) | job status-uur, elke drie uur (cloud) |
 
