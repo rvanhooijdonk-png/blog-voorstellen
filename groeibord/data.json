@@ -1,6 +1,6 @@
 {
  "schema": "groeibord-publiek/1",
- "gebouwd": "07-12-2026 08:37",
+ "gebouwd": "08-12-2026 07:53",
  "overzicht": {
   "keten": [
    {
@@ -31,7 +31,7 @@
     "plan_klaar": 1,
     "plan_totaal": 5,
     "kern_label": "klikken uit Google, blog, 7 dagen",
-    "kern_waarde": "806",
+    "kern_waarde": "787",
     "kosten_status": "geen extra externe kosten"
    },
    {
@@ -89,17 +89,16 @@
   },
   "delen": {
    "Blog EN": {
-    "klikken_7d": 752,
-    "vertoningen_7d": 70640,
-    "trend_pct": 70,
+    "klikken_7d": 732,
+    "vertoningen_7d": 70076,
+    "trend_pct": 59,
     "reeks_90d": [
-     29.0,
-     27.0,
-     23.33,
-     22.75,
-     22.6,
-     21.5,
-     23.57,
+     25.0,
+     20.5,
+     20.67,
+     21.0,
+     20.0,
+     22.67,
      23.71,
      23.86,
      25.43,
@@ -182,22 +181,22 @@
      94.57,
      106.29,
      111.57,
-     107.43
+     111.86,
+     104.57
     ],
     "context": false
    },
    "Blog NL": {
-    "klikken_7d": 54,
-    "vertoningen_7d": 4303,
-    "trend_pct": 35,
+    "klikken_7d": 55,
+    "vertoningen_7d": 4105,
+    "trend_pct": 36,
     "reeks_90d": [
-     2.0,
-     1.5,
      1.0,
-     0.75,
-     0.6,
-     0.67,
-     0.57,
+     0.5,
+     0.33,
+     0.25,
+     0.4,
+     0.33,
      0.57,
      0.43,
      0.57,
@@ -280,22 +279,22 @@
      5.43,
      6.14,
      7.29,
-     7.71
+     7.71,
+     7.86
     ],
     "context": false
    },
    "Hoofdsite": {
-    "klikken_7d": 77,
-    "vertoningen_7d": 4771,
-    "trend_pct": -28,
+    "klikken_7d": 66,
+    "vertoningen_7d": 4630,
+    "trend_pct": -36,
     "reeks_90d": [
-     21.0,
-     16.5,
-     12.67,
-     10.25,
-     8.6,
-     7.83,
-     8.57,
+     12.0,
+     8.5,
+     6.67,
+     5.5,
+     5.2,
+     6.5,
      8.86,
      10.29,
      12.43,
@@ -378,7 +377,8 @@
      12.57,
      11.57,
      11.14,
-     11.0
+     11.14,
+     9.43
     ],
     "context": true
    }
@@ -386,53 +386,53 @@
   "top": [
    {
     "pad": "/en/the-future-of-public-speaking-trends-and-technologies-for-presenters/",
-    "klikken": 285,
-    "vertoningen": 701
+    "klikken": 293,
+    "vertoningen": 763
    },
    {
     "pad": "/en/the-male-sex-robots-are-coming-would-you-make-room-in-your-bed-for-a-bot-with-a-bionic-penis/",
-    "klikken": 43,
-    "vertoningen": 730
+    "klikken": 39,
+    "vertoningen": 713
    },
    {
     "pad": "/en/a-robot-in-every-home-the-coming-domestic-robotics-revolution/",
-    "klikken": 24,
-    "vertoningen": 2197
+    "klikken": 23,
+    "vertoningen": 2184
    },
    {
     "pad": "/en/human-microchipping-the-benefits-and-downsides/",
-    "klikken": 23,
-    "vertoningen": 1765
+    "klikken": 20,
+    "vertoningen": 1709
+   },
+   {
+    "pad": "/en/six-futuristic-wind-energy-innovations-that-will-blow-you-away/",
+    "klikken": 19,
+    "vertoningen": 799
    },
    {
     "pad": "/en/top-10-exoskeletons-that-bring-the-world-closer-to-superhuman-powers/",
     "klikken": 19,
-    "vertoningen": 2149
-   },
-   {
-    "pad": "/en/six-futuristic-wind-energy-innovations-that-will-blow-you-away/",
-    "klikken": 18,
-    "vertoningen": 827
+    "vertoningen": 2092
    },
    {
     "pad": "/en/6-innovations-that-will-help-predict-earthquakes-and-improve-rescue-operations/",
-    "klikken": 16,
-    "vertoningen": 899
-   },
-   {
-    "pad": "/en/six-ai-accidents-you-never-heard-of-but-need-to-know-about/",
     "klikken": 14,
-    "vertoningen": 396
+    "vertoningen": 889
    },
    {
-    "pad": "/en/ai-gone-wrong-seven-unsettling-examples-that-show-how-ai-is-far-from-perfect/",
-    "klikken": 13,
-    "vertoningen": 556
+    "pad": "/en/top-10-smart-clothes-provide-glimpse-of-what-people-will-wear-in-the-future/",
+    "klikken": 14,
+    "vertoningen": 735
    },
    {
     "pad": "/love-it-or-hate-it-de-seksbots-komen-eraan/",
     "klikken": 13,
-    "vertoningen": 200
+    "vertoningen": 203
+   },
+   {
+    "pad": "/en/the-dark-side-of-ai-10-threats-we-cant-afford-to-ignore/",
+    "klikken": 11,
+    "vertoningen": 1293
    }
   ],
   "kosten_status": "geen extra externe kosten (bestaande abonnementen niet meegeteld)"
@@ -511,7 +511,7 @@
    "naam": "Search Console prestaties",
    "eigenaar": "SEO/GEO",
    "ritme": "dagelijks, laatste 2 dagen voorlopig",
-   "datum": "2026-12-06",
+   "datum": "2026-12-07",
    "status": "ok"
   },
   {
@@ -539,14 +539,14 @@
    "naam": "GA4 blog (klik naar lezing nog niet gemeten)",
    "eigenaar": "SEO/GEO",
    "ritme": "dagelijks",
-   "datum": "2026-12-06",
+   "datum": "2026-12-07",
    "status": "ok"
   },
   {
    "naam": "SEA-export (sea-publiek.json)",
    "eigenaar": "SEA",
    "ritme": "wekelijks, maandag",
-   "datum": "2026-12-07",
+   "datum": "2026-12-08",
    "status": "ontbreekt"
   }
  ]
