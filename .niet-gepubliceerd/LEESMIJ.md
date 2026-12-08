@@ -9,7 +9,7 @@ Claude), een preview en een ja van Richard per pagina.
 
 | Pagina | Eigenaar | Wie schrijft hem |
 |---|---|---|
-| index.html (hoofdmap) | SEA | handmatig, laatst het advies over de SEO-repo's |
+| index.html (hoofdmap) | SEA | handmatig; het advies over de SEO-repo's was eenmalig en is afgehandeld. SEA stemde 08-12 in met het weghalen; moet de pagina terug, dan levert SEA zelf een GO.json |
 | groeibord/ | SEO/GEO (blog-seo-geo) | job groeibord, dagelijks (cloud en Mac) |
 | keuring/ | SEO/GEO (blog-seo-geo) | bin/keuring-stand.py, dagelijks na de nachtrun |
 | legenda-trends-2027/ | PIPELINE of MARKETING | voorstel bij OW-142861 |
