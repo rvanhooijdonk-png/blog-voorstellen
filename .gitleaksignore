@@ -1,0 +1,11 @@
+# Datum: 2026-12-10
+# Herkomst: historiescan AX42 10-12; TRECHTER-beoordeling.
+# Elke regel is een vals-positief; de reden staat direct erboven.
+# Alleen exacte historische fingerprints; geen waarden of brede uitsluitingen.
+
+# sha256-hash van afbeelding (bestandsnaam.jpg -> 64 hex)
+082a43b1317d1f3996482fe41c61851d11f2a7c2:bin/BESTAAND.json:generic-api-key:235
+# sha256-hash van afbeelding (bestandsnaam.jpg -> 64 hex)
+082a43b1317d1f3996482fe41c61851d11f2a7c2:bin/BESTAAND.json:generic-api-key:238
+# sha256-hash van afbeelding (bestandsnaam.jpg -> 64 hex)
+082a43b1317d1f3996482fe41c61851d11f2a7c2:bin/BESTAAND.json:generic-api-key:241
